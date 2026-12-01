@@ -6,3 +6,7 @@
     </p>
   </div>
 </template>
+
+<script setup lang="ts">
+  useHead( { title: 'Sobre Nós' } );
+</script>

@@ -6,3 +6,7 @@
     </p>
   </div>
 </template>
+
+<script setup lang="ts">
+  useHead( { title: 'Política de Trocas e Devoluções' } );
+</script>

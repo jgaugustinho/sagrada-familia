@@ -138,7 +138,7 @@ const router = createRouter( {
 
 router.afterEach( ( to ) => {
   const pageTitle = typeof to.meta.title === 'string' ? to.meta.title : '';
-  document.title = pageTitle ? `${ pageTitle } — Painel Sagrada Família` : 'Painel Sagrada Família';
+  document.title = pageTitle ? `${ pageTitle } | Painel Sagrada Família` : 'Painel Sagrada Família';
 } );
 
 export default router;

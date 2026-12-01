@@ -438,7 +438,7 @@
   } );
 
   useHead( {
-    title: () => detail.value ? `${ detail.value.product.name } | Sagrada Família` : 'Peça não encontrada | Sagrada Família',
+    title: () => detail.value ? detail.value.product.name : 'Peça não encontrada',
     meta: [
       {
         name: 'description',

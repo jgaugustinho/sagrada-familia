@@ -10,9 +10,7 @@
   const route = useRoute();
   const categorySlug = computed( () => String( route.params.slug ?? '' ) );
   const subCategorySlug = computed( () => String( route.params.subslug ?? '' ) );
-  const pageTitle = computed( () => `${ getCatalogContext( categorySlug.value, subCategorySlug.value ).title } — Sagrada Família` );
+  const pageTitle = computed( () => getCatalogContext( categorySlug.value, subCategorySlug.value ).title );
 
-  useHead( {
-    title: pageTitle
-  } );
+  useHead( { title: pageTitle } );
 </script>

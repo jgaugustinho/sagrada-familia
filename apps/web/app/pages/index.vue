@@ -1,6 +1,6 @@
 <template>
   <div class="flex flex-col">
-    <h1 class="sr-only">Sagrada Família — Artigos Religiosos</h1>
+    <h1 class="sr-only">Sagrada Família — Artigos Religiosos Católicos</h1>
 
     <HeroSlider />
     <TrustBar />
@@ -30,4 +30,6 @@
   import DevotionScenariosSection from '@/components/home/DevotionScenariosSection.vue';
   import CustomerTestimonialsSection from '@/components/home/CustomerTestimonialsSection.vue';
   import DailyLiturgySection from '@/components/home/DailyLiturgySection.vue';
+
+  useHead( { title: '' } );
 </script>
