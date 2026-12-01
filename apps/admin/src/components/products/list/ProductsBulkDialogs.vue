@@ -37,17 +37,15 @@
             {{ isPricePercentMode ? 'Percentual (%)' : 'Valor (R$)' }}
           </Label>
 
-          <InputGroup class="h-10">
-            <InputGroupAddon align="inline-start" v-if="!isPricePercentMode">
-              <InputGroupText>R$</InputGroupText>
-            </InputGroupAddon>
+          <InputGroup class="h-10" v-if="isPricePercentMode">
+            <InputGroupInput id="bulk-price-value" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="10" class="tabular-nums" v-model="pricePercentInput" />
 
-            <InputGroupInput id="bulk-price-value" type="number" min="0.01" step="0.01" inputmode="decimal" class="tabular-nums" :placeholder="isPricePercentMode ? '10' : '99,90'" v-model="priceInput" />
-
-            <InputGroupAddon align="inline-end" v-if="isPricePercentMode">
+            <InputGroupAddon align="inline-end">
               <InputGroupText>%</InputGroupText>
             </InputGroupAddon>
           </InputGroup>
+
+          <CurrencyCentsInput id="bulk-price-value" placeholder="99,90" v-else v-model="priceCentsInput" />
         </div>
 
         <div class="rounded-xl border border-gold-light/30 bg-surface/40 p-3.5 space-y-2" v-if="previewProducts.length > 0 && isPriceValid">
@@ -59,9 +57,9 @@
             <li class="flex items-center justify-between gap-3 min-w-0" v-for="item in previewProducts" :key="item.id">
               <span class="min-w-0 truncate text-foreground/90">{{ item.name }}</span>
               <span class="shrink-0 tabular-nums font-medium">
-                <span class="text-muted-foreground">{{ formatCurrency( item.price ) }}</span>
+                <span class="text-muted-foreground">{{ formatCurrencyCents( item.priceCents ) }}</span>
                 <span class="mx-1 text-gold-dark">&rarr;</span>
-                <strong class="text-foreground">{{ formatCurrency( calculateNextPrice( item.price, priceMode, parsedPriceValue ) ) }}</strong>
+                <strong class="text-foreground">{{ formatCurrencyCents( calculateNextPriceCents( item.priceCents, priceMode, priceAdjustmentValue ) ) }}</strong>
               </span>
             </li>
           </ul>
@@ -137,9 +135,9 @@
             <li class="flex items-center justify-between gap-3 min-w-0" v-for="item in previewProducts" :key="item.id">
               <span class="min-w-0 truncate text-foreground/90">{{ item.name }}</span>
               <span class="shrink-0 tabular-nums font-medium">
-                <span class="text-muted-foreground">{{ formatCurrency( item.price ) }}</span>
+                <span class="text-muted-foreground">{{ formatCurrencyCents( item.priceCents ) }}</span>
                 <span class="mx-1 text-gold-dark">&rarr;</span>
-                <strong class="text-foreground">{{ formatCurrency( calculateNextPromotionPrice( item.price, item.originalPrice, promoMode, parsedPromoPercent ).price ) }}</strong>
+                <strong class="text-foreground">{{ formatCurrencyCents( calculateNextPromotionPriceCents( item.priceCents, item.compareAtPriceCents, promoMode, parsedPromoPercent ).priceCents ) }}</strong>
               </span>
             </li>
           </ul>
@@ -212,9 +210,9 @@
             <li class="flex items-center justify-between gap-3 min-w-0" v-for="item in previewProducts" :key="item.id">
               <span class="min-w-0 truncate text-foreground/90">{{ item.name }}</span>
               <span class="shrink-0 tabular-nums font-medium">
-                <span class="text-muted-foreground">{{ item.stock }} un.</span>
+                <span class="text-muted-foreground">{{ getEffectiveProductStock( item ) }} un.</span>
                 <span class="mx-1 text-gold-dark">&rarr;</span>
-                <strong class="text-foreground">{{ calculateNextStock( item.stock, stockMode, parsedStockValue ) }} un.</strong>
+                <strong class="text-foreground">{{ calculateNextStock( getEffectiveProductStock( item ), stockMode, parsedStockValue ) }} un.</strong>
               </span>
             </li>
           </ul>
@@ -297,31 +295,34 @@
     </DialogContent>
   </Dialog>
 
-  <!-- 5. Single / Bulk Delete Confirmation AlertDialog -->
-  <AlertDialog :open="activeModal === 'delete'" @update:open="handleOpenUpdate">
-    <AlertDialogContent>
-      <AlertDialogHeader>
-        <AlertDialogTitle>
+  <!-- 5. Single / Bulk Delete Confirmation Dialog -->
+  <Dialog :open="activeModal === 'delete'" @update:open="handleOpenUpdate">
+    <DialogContent class="sm:max-w-lg">
+      <DialogHeader class="pr-8">
+        <DialogTitle>
           {{ singleDeleteTarget ? 'Excluir produto?' : `Excluir ${ selectedProducts.length } ${ selectedProducts.length === 1 ? 'produto selecionado' : 'produtos selecionados' }?` }}
-        </AlertDialogTitle>
+        </DialogTitle>
 
-        <AlertDialogDescription v-if="singleDeleteTarget">
-          Tem certeza que deseja excluir <strong class="font-semibold text-foreground">{{ singleDeleteTarget.name }}</strong> ({{ singleDeleteTarget.sku }})? <strong class="font-semibold text-destructive">Esta ação é permanente e não poderá ser desfeita.</strong>
-        </AlertDialogDescription>
+        <DialogDescription v-if="singleDeleteTarget">
+          Tem certeza que deseja excluir <strong class="font-semibold text-foreground">{{ singleDeleteTarget.name }}</strong> ({{ singleDeleteTarget.hasVariants ? `${ singleDeleteTarget.variants.length } variações` : ( singleDeleteTarget.sku || 'Sem SKU' ) }})? <strong class="font-semibold text-destructive">Esta ação é permanente e não poderá ser desfeita.</strong>
+        </DialogDescription>
 
-        <AlertDialogDescription v-else>
+        <DialogDescription v-else>
           Tem certeza que deseja excluir os <strong class="font-semibold text-foreground tabular-nums">{{ selectedProducts.length }}</strong> produtos selecionados? <strong class="font-semibold text-destructive">Esta ação é permanente e não poderá ser desfeita.</strong>
-        </AlertDialogDescription>
-      </AlertDialogHeader>
+        </DialogDescription>
+      </DialogHeader>
 
-      <AlertDialogFooter>
-        <AlertDialogCancel>Cancelar</AlertDialogCancel>
-        <AlertDialogAction variant="destructive" @click="emit( 'confirmDelete' )">
+      <DialogFooter>
+        <Button type="button" variant="outline" class="rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" @click="closeModal">
+          Cancelar
+        </Button>
+
+        <Button type="button" variant="destructive" class="rounded-xl font-semibold shadow-warm-sm cursor-pointer" @click="emit( 'confirmDelete' )">
           Excluir
-        </AlertDialogAction>
-      </AlertDialogFooter>
-    </AlertDialogContent>
-  </AlertDialog>
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
@@ -329,12 +330,12 @@
   import { Button } from '@sagrada-familia/ui/button';
   import { Label } from '@sagrada-familia/ui/label';
   import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@sagrada-familia/ui/select';
-  import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+  import CurrencyCentsInput from '@/components/common/CurrencyCentsInput.vue';
   import { ButtonGroup } from '@/components/ui/button-group';
   import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
   import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
-  import { calculateNextPrice, calculateNextPromotionPrice, calculateNextStock, type BulkPriceMode, type BulkPromotionMode, type BulkStockMode } from '@/composables/useProductsTable';
-  import { adminCategories, formatCurrency, getCategoryBySlug, type AdminProduct } from '@/data/products';
+  import { calculateNextPriceCents, calculateNextPromotionPriceCents, calculateNextStock, type BulkPriceMode, type BulkPromotionMode, type BulkStockMode } from '@/composables/useProductsTable';
+  import { adminCategories, formatCurrencyCents, getCategoryBySlug, getEffectiveProductStock, type AdminProduct } from '@/data/products';
 
   export type BulkModalType = 'price' | 'promotion' | 'stock' | 'category' | 'delete' | null;
 
@@ -359,7 +360,8 @@
 
   // Local draft state for modals
   const priceMode = ref<BulkPriceMode>( 'increase-percent' );
-  const priceInput = ref<string>( '10' );
+  const pricePercentInput = ref<string>( '10' );
+  const priceCentsInput = ref<number | null>( 1000 );
 
   const promoMode = ref<BulkPromotionMode>( 'apply-percent' );
   const promoPercentInput = ref<string>( '15' );
@@ -374,13 +376,20 @@
 
   // Price validation
   const isPricePercentMode = computed( () => priceMode.value === 'increase-percent' || priceMode.value === 'decrease-percent' );
-  const parsedPriceValue = computed( () => Number( priceInput.value ) );
+  const parsedPercentPriceValue = computed( () => Number( pricePercentInput.value ) );
+  const priceAdjustmentValue = computed( () => {
+    return isPricePercentMode.value ? parsedPercentPriceValue.value : ( priceCentsInput.value ?? 0 );
+  } );
   const isPriceValid = computed( () => {
-    if ( priceInput.value.trim().length === 0 || !Number.isFinite( parsedPriceValue.value ) || parsedPriceValue.value <= 0 ) {
+    if ( !isPricePercentMode.value ) {
+      return priceCentsInput.value !== null && priceCentsInput.value > 0;
+    }
+
+    if ( pricePercentInput.value.trim().length === 0 || !Number.isFinite( parsedPercentPriceValue.value ) || parsedPercentPriceValue.value <= 0 ) {
       return false;
     }
 
-    if ( priceMode.value === 'decrease-percent' && parsedPriceValue.value >= 100 ) {
+    if ( priceMode.value === 'decrease-percent' && parsedPercentPriceValue.value >= 100 ) {
       return false;
     }
 
@@ -420,7 +429,8 @@
   watch( () => props.activeModal, ( modal ) => {
     if ( modal === 'price' ) {
       priceMode.value = 'increase-percent';
-      priceInput.value = '10';
+      pricePercentInput.value = '10';
+      priceCentsInput.value = null;
     } else if ( modal === 'promotion' ) {
       promoMode.value = 'apply-percent';
       promoPercentInput.value = '15';
@@ -445,7 +455,7 @@
 
   const submitPrice = () => {
     if ( isPriceValid.value ) {
-      emit( 'confirmPrice', priceMode.value, parsedPriceValue.value );
+      emit( 'confirmPrice', priceMode.value, priceAdjustmentValue.value );
     }
   };
 

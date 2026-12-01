@@ -70,33 +70,33 @@
       </TableHeader>
 
       <TableBody>
-        <template v-if="products.length > 0">
-          <TableRow v-for="product in products" :key="product.id" :data-state="isRowSelected( product.id ) ? 'selected' : undefined">
+        <template v-if="rows.length > 0">
+          <TableRow v-for="row in rows" :key="row.product.id" :data-state="isRowSelected( row.product.id ) ? 'selected' : undefined">
             <TableCell class="pl-4">
-              <Checkbox class="cursor-pointer" :aria-label="`Selecionar ${ product.name }`" :model-value="isRowSelected( product.id )" @update:model-value="emit( 'toggleRowSelection', product.id )" />
+              <Checkbox class="cursor-pointer" :aria-label="`Selecionar ${ row.product.name }`" :model-value="isRowSelected( row.product.id )" @update:model-value="emit( 'toggleRowSelection', row.product.id )" />
             </TableCell>
 
             <TableCell class="min-w-[280px] max-w-[460px]">
               <div class="flex items-center gap-3 min-w-0">
-                <img class="size-11 rounded-lg border border-gold-light/35 bg-surface/60 object-cover shrink-0 shadow-warm-sm" loading="lazy" :src="product.imageUrl" :alt="product.name" />
+                <img class="size-11 rounded-lg border border-gold-light/35 bg-surface/60 object-cover shrink-0 shadow-warm-sm" loading="lazy" :src="row.coverUrl" :alt="row.product.name" />
 
                 <div class="min-w-0 flex-1 space-y-0.5">
                   <div class="flex items-center gap-1.5 min-w-0">
                     <Tooltip>
                       <TooltipTrigger :as-child="true">
-                        <RouterLink class="min-w-0 truncate text-left text-sm font-semibold text-foreground hover:text-gold-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm cursor-pointer" :to="{ name: 'product-edit', params: { id: product.id } }">
-                          {{ product.name }}
+                        <RouterLink class="min-w-0 truncate text-left text-sm font-semibold text-foreground hover:text-gold-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm cursor-pointer" :to="{ name: 'product-edit', params: { id: row.product.id } }">
+                          {{ row.product.name }}
                         </RouterLink>
                       </TooltipTrigger>
 
                       <TooltipContent side="top" align="start" class="max-w-xs whitespace-normal break-words leading-snug">
-                        {{ product.name }}
+                        {{ row.product.name }}
                       </TooltipContent>
                     </Tooltip>
 
                     <Tooltip>
                       <TooltipTrigger :as-child="true">
-                        <button type="button" class="inline-flex items-center justify-center size-6 rounded-md text-muted-foreground/70 hover:text-gold-dark hover:bg-surface transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" :aria-label="`Edição rápida de ${ product.name }`" @click="emit( 'view', product )">
+                        <button type="button" class="inline-flex items-center justify-center size-6 rounded-md text-muted-foreground/70 hover:text-gold-dark hover:bg-surface transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" :aria-label="`Edição rápida de ${ row.product.name }`" @click="emit( 'view', row.product )">
                           <PanelRightOpen class="size-3.5" aria-hidden="true" />
                         </button>
                       </TooltipTrigger>
@@ -108,27 +108,47 @@
                   </div>
 
                   <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                    <span class="font-mono tracking-tight">{{ product.sku }}</span>
+                    <span class="font-mono tracking-tight" v-if="!row.product.hasVariants && row.product.sku">{{ row.product.sku }}</span>
 
-                    <template v-if="product.variationCount > 0">
-                      <span aria-hidden="true">&bull;</span>
-                      <span class="inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-foreground/80">
-                        <Layers class="size-3 text-gold-dark" aria-hidden="true" />
-                        {{ product.variationCount }} variações
-                      </span>
-                    </template>
+                    <Tooltip v-if="row.product.hasVariants">
+                      <TooltipTrigger :as-child="true">
+                        <span class="inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-foreground/80 cursor-default">
+                          <Layers class="size-3 text-gold-dark" aria-hidden="true" />
+                          {{ row.product.variants.length }} {{ row.product.variants.length === 1 ? 'variação' : 'variações' }}
+                        </span>
+                      </TooltipTrigger>
+
+                      <TooltipContent side="bottom" align="start" class="max-w-xs whitespace-normal break-words font-mono text-[11px]">
+                        SKUs: {{ row.allSkus.join( ', ' ) || 'Sem SKUs definidos' }}
+                      </TooltipContent>
+                    </Tooltip>
                   </div>
                 </div>
               </div>
             </TableCell>
 
-            <TableCell class="min-w-[155px] whitespace-nowrap" v-if="visibleColumns.category">
+            <TableCell class="min-w-[165px] whitespace-nowrap" v-if="visibleColumns.category">
               <div class="space-y-0.5">
-                <p class="text-sm font-medium text-foreground leading-snug">
-                  {{ product.categoryLabel }}
-                </p>
+                <div class="flex items-center gap-1.5">
+                  <p class="text-sm font-medium text-foreground leading-snug">
+                    {{ row.categoryLabels.categoryLabel }}
+                  </p>
+
+                  <Tooltip v-if="row.categoryLabels.extraCategoryCount > 0">
+                    <TooltipTrigger :as-child="true">
+                      <Badge variant="outline" class="rounded-full border-gold-light/60 bg-surface px-1.5 py-0 text-[10px] font-semibold text-gold-dark tabular-nums">
+                        +{{ row.categoryLabels.extraCategoryCount }}
+                      </Badge>
+                    </TooltipTrigger>
+
+                    <TooltipContent side="top" align="start" class="max-w-xs whitespace-normal break-words">
+                      {{ row.categoryLabels.allCategoryLabels.join( ' • ' ) }}
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+
                 <p class="text-xs text-muted-foreground leading-snug">
-                  {{ product.subCategoryLabel }}
+                  {{ row.categoryLabels.subCategoryLabel }}
                 </p>
               </div>
             </TableCell>
@@ -136,18 +156,19 @@
             <TableCell class="text-left whitespace-nowrap" v-if="visibleColumns.price">
               <div class="space-y-0.5 tabular-nums">
                 <p class="text-sm font-semibold text-foreground">
-                  {{ formatCurrency( product.price ) }}
+                  <span class="text-[11px] font-normal text-muted-foreground mr-1" v-if="row.priceRange.hasRange">A partir de</span>
+                  {{ formatCurrencyCents( row.priceRange.minCents ) }}
                 </p>
-                <p class="text-xs text-muted-foreground line-through" v-if="getDiscountPercentage( product.price, product.originalPrice ) !== null && product.originalPrice !== undefined">
-                  {{ formatCurrency( product.originalPrice ) }}
+                <p class="text-xs text-muted-foreground line-through" v-if="row.discountPercent !== null && row.product.compareAtPriceCents !== undefined">
+                  {{ formatCurrencyCents( row.product.compareAtPriceCents ) }}
                 </p>
               </div>
             </TableCell>
 
             <TableCell class="text-center whitespace-nowrap" v-if="visibleColumns.promotion">
-              <Badge variant="outline" class="rounded-full border-gold-light bg-primary/15 px-2.5 py-0.5 text-[11px] font-semibold text-gold-dark tabular-nums" v-if="getDiscountPercentage( product.price, product.originalPrice ) !== null">
+              <Badge variant="outline" class="rounded-full border-gold-light bg-primary/15 px-2.5 py-0.5 text-[11px] font-semibold text-gold-dark tabular-nums" v-if="row.discountPercent !== null">
                 <Tag class="size-3" aria-hidden="true" />
-                -{{ getDiscountPercentage( product.price, product.originalPrice ) }}% &middot; Em oferta
+                -{{ row.discountPercent }}% &middot; Em oferta
               </Badge>
               <span class="text-xs text-muted-foreground/75" v-else>
                 &mdash;
@@ -157,81 +178,81 @@
             <TableCell class="text-center whitespace-nowrap" v-if="visibleColumns.stock">
               <div class="inline-flex items-center justify-center gap-2">
                 <span class="text-xs sm:text-sm font-semibold text-foreground tabular-nums min-w-[46px]">
-                  {{ product.stock }} un.
+                  {{ row.effectiveStock }} un.
                 </span>
 
-                <Badge variant="outline" class="rounded-full px-2 py-0.5 text-[11px] font-medium" :class="getStockStatusMeta( product.stock ).badgeClass">
-                  <span class="size-1.5 rounded-full" aria-hidden="true" :class="getStockStatusMeta( product.stock ).dotClass" />
-                  {{ getStockStatusMeta( product.stock ).shortLabel }}
+                <Badge variant="outline" class="rounded-full px-2 py-0.5 text-[11px] font-medium" :class="row.stockMeta.badgeClass">
+                  <span class="size-1.5 rounded-full" aria-hidden="true" :class="row.stockMeta.dotClass" />
+                  {{ row.stockMeta.shortLabel }}
                 </Badge>
               </div>
             </TableCell>
 
             <TableCell class="text-center whitespace-nowrap" v-if="visibleColumns.status">
-              <Badge variant="outline" class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold" :class="getProductStatusMeta( product.status ).badgeClass">
-                <span class="size-1.5 rounded-full" aria-hidden="true" :class="getProductStatusMeta( product.status ).dotClass" />
-                {{ getProductStatusMeta( product.status ).label }}
+              <Badge variant="outline" class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold" :class="row.statusMeta.badgeClass">
+                <span class="size-1.5 rounded-full" aria-hidden="true" :class="row.statusMeta.dotClass" />
+                {{ row.statusMeta.label }}
               </Badge>
             </TableCell>
 
             <TableCell class="text-center whitespace-nowrap tabular-nums" v-if="visibleColumns.createdAt">
               <div class="flex flex-col items-center leading-tight">
-                <span class="text-xs font-medium text-foreground">{{ formatShortDate( product.createdAt ) }}</span>
-                <span class="mt-0.5 text-[11px] text-muted-foreground">{{ formatTime( product.createdAt ) }} · {{ formatRelativeTimespan( product.createdAt ) }}</span>
+                <span class="text-xs font-medium text-foreground">{{ formatShortDate( row.product.createdAt ) }}</span>
+                <span class="mt-0.5 text-[11px] text-muted-foreground">{{ formatTime( row.product.createdAt ) }} · {{ formatRelativeTimespan( row.product.createdAt ) }}</span>
               </div>
             </TableCell>
 
             <TableCell class="text-center whitespace-nowrap tabular-nums" v-if="visibleColumns.updatedAt">
               <div class="flex flex-col items-center leading-tight">
-                <span class="text-xs font-medium text-foreground">{{ formatShortDate( product.updatedAt ) }}</span>
-                <span class="mt-0.5 text-[11px] text-muted-foreground">{{ formatTime( product.updatedAt ) }} · {{ formatRelativeTimespan( product.updatedAt ) }}</span>
+                <span class="text-xs font-medium text-foreground">{{ formatShortDate( row.product.updatedAt ) }}</span>
+                <span class="mt-0.5 text-[11px] text-muted-foreground">{{ formatTime( row.product.updatedAt ) }} · {{ formatRelativeTimespan( row.product.updatedAt ) }}</span>
               </div>
             </TableCell>
 
             <TableCell class="pr-4 text-right">
               <DropdownMenu>
                 <DropdownMenuTrigger :as-child="true">
-                  <Button type="button" variant="ghost" size="icon-sm" class="rounded-lg text-muted-foreground hover:text-gold-dark hover:bg-surface cursor-pointer" :aria-label="`Ações para ${ product.name }`">
+                  <Button type="button" variant="ghost" size="icon-sm" class="rounded-lg text-muted-foreground hover:text-gold-dark hover:bg-surface cursor-pointer" :aria-label="`Ações para ${ row.product.name }`">
                     <MoreHorizontal class="size-4" aria-hidden="true" />
                   </Button>
                 </DropdownMenuTrigger>
 
                 <DropdownMenuContent align="end" class="w-48">
-                  <DropdownMenuItem @select="emit( 'view', product )">
+                  <DropdownMenuItem @select="emit( 'view', row.product )">
                     <PanelRightOpen class="size-4 text-gold-dark" aria-hidden="true" />
                     <span>Edição rápida</span>
                   </DropdownMenuItem>
 
-                  <DropdownMenuItem @select="emit( 'edit', product )">
+                  <DropdownMenuItem @select="emit( 'edit', row.product )">
                     <FilePenLine class="size-4 text-gold-dark" aria-hidden="true" />
                     <span>Edição completa</span>
                   </DropdownMenuItem>
 
-                  <DropdownMenuItem @select="emit( 'duplicate', product )">
+                  <DropdownMenuItem @select="emit( 'duplicate', row.product )">
                     <Copy class="size-4 text-gold-dark" aria-hidden="true" />
                     <span>Duplicar</span>
                   </DropdownMenuItem>
 
                   <DropdownMenuSeparator />
 
-                  <DropdownMenuItem v-if="product.status !== 'active'" @select="emit( 'changeStatus', product, 'active' )">
+                  <DropdownMenuItem v-if="row.product.status !== 'active'" @select="emit( 'changeStatus', row.product, 'active' )">
                     <CheckCircle2 class="size-4 text-emerald-700" aria-hidden="true" />
                     <span>Publicar produto</span>
                   </DropdownMenuItem>
 
-                  <DropdownMenuItem v-if="product.status !== 'draft'" @select="emit( 'changeStatus', product, 'draft' )">
+                  <DropdownMenuItem v-if="row.product.status !== 'draft'" @select="emit( 'changeStatus', row.product, 'draft' )">
                     <FileEdit class="size-4 text-indigo-600" aria-hidden="true" />
                     <span>Mover para rascunho</span>
                   </DropdownMenuItem>
 
-                  <DropdownMenuItem v-if="product.status !== 'archived'" @select="emit( 'changeStatus', product, 'archived' )">
+                  <DropdownMenuItem v-if="row.product.status !== 'archived'" @select="emit( 'changeStatus', row.product, 'archived' )">
                     <Archive class="size-4 text-slate-600" aria-hidden="true" />
                     <span>Arquivar</span>
                   </DropdownMenuItem>
 
                   <DropdownMenuSeparator />
 
-                  <DropdownMenuItem variant="destructive" @select="emit( 'delete', product )">
+                  <DropdownMenuItem variant="destructive" @select="emit( 'delete', row.product )">
                     <Trash2 class="size-4" aria-hidden="true" />
                     <span>Excluir</span>
                   </DropdownMenuItem>
@@ -289,7 +310,7 @@
   import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@/components/ui/table';
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
   import type { SortColumn, SortDirection, ToggleableColumnKey } from '@/composables/useProductsTable';
-  import { formatCurrency, formatRelativeTimespan, formatShortDate, formatTime, getDiscountPercentage, getProductStatusMeta, getStockStatusMeta, type AdminProduct, type ProductStatus } from '@/data/products';
+  import { formatCurrencyCents, formatRelativeTimespan, formatShortDate, formatTime, getCoverImageUrl, getDiscountPercentageCents, getEffectivePriceRangeCents, getEffectiveProductStock, getPrimaryCategoryLabels, getProductAllSkus, getProductStatusMeta, getStockStatusMeta, type AdminProduct, type ProductStatus } from '@/data/products';
 
   const props = defineProps<{
     products: AdminProduct[];
@@ -312,6 +333,23 @@
     delete: [ product: AdminProduct ];
     clearFilters: [];
   }>();
+
+  const rows = computed( () => {
+    return props.products.map( ( product ) => {
+      const effectiveStock = getEffectiveProductStock( product );
+      return {
+        product,
+        coverUrl: getCoverImageUrl( product ),
+        allSkus: getProductAllSkus( product ),
+        categoryLabels: getPrimaryCategoryLabels( product ),
+        priceRange: getEffectivePriceRangeCents( product ),
+        discountPercent: getDiscountPercentageCents( product.priceCents, product.compareAtPriceCents ),
+        effectiveStock,
+        stockMeta: getStockStatusMeta( effectiveStock ),
+        statusMeta: getProductStatusMeta( product.status )
+      };
+    } );
+  } );
 
   const totalColumnCount = computed( () => {
     const toggleableVisible = Object.values( props.visibleColumns ).filter( Boolean ).length;

@@ -1,3 +1,5 @@
+import { createInitialAttributes, slugifyText, toSkuSegment, type CatalogAttribute } from '@/data/catalog-taxonomy';
+
 export type ProductStatus = 'active' | 'draft' | 'archived';
 export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
 
@@ -12,22 +14,65 @@ export interface AdminCategoryOption {
   subCategories: AdminSubCategoryOption[];
 }
 
+export interface ProductCategoryAssignment {
+  categorySlug: string;
+  subCategorySlugs: string[];
+  isPrimary: boolean;
+  /** When defined, this subcategory is the main SEO/breadcrumb node (Category › Subcategory). When undefined, the parent category itself is main. */
+  primarySubCategorySlug?: string;
+}
+
+export interface ProductAttributeAssignment {
+  attributeId: string;
+  valueIds: string[];
+}
+
+export interface ProductImageItem {
+  id: string;
+  url: string;
+  alt: string;
+  backgroundRemoved: boolean;
+  /** null = shared product gallery; string = extra image shown first for that specific variant */
+  variantId: string | null;
+}
+
+export interface ProductVariant {
+  id: string;
+  /** attributeId -> valueId */
+  optionValueIds: Record<string, string>;
+  optionSummary: string;
+  /** null = inherits `${ parent.name } - ${ optionSummary }` */
+  nameOverride: string | null;
+  sku: string;
+  priceCentsOverride: number | null;
+  compareAtPriceCentsOverride?: number | null;
+  stock: number;
+  isActive: boolean;
+}
+
 export interface AdminProduct {
   id: string;
-  sku: string;
   name: string;
   slug: string;
-  imageUrl: string;
-  categorySlug: string;
-  categoryLabel: string;
-  subCategorySlug: string;
-  subCategoryLabel: string;
-  price: number;
-  originalPrice?: number;
-  stock: number;
   status: ProductStatus;
-  variationCount: number;
-  variationSummary?: string;
+  /** Present only when hasVariants === false; undefined when hasVariants === true */
+  sku?: string;
+  shortDescription: string;
+  longDescriptionHtml: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  /** Stored in integer cents (e.g. 18990 === R$ 189,90). Acts as inherited default price when hasVariants === true */
+  priceCents: number;
+  compareAtPriceCents?: number;
+  /** Editable when hasVariants === false; auto-sum of active variants when hasVariants === true */
+  stock: number;
+  images: ProductImageItem[];
+  categories: ProductCategoryAssignment[];
+  tagIds: string[];
+  filterAttributes: ProductAttributeAssignment[];
+  hasVariants: boolean;
+  variantAttributes: ProductAttributeAssignment[];
+  variants: ProductVariant[];
   createdAt: string;
   updatedAt: string;
 }
@@ -180,42 +225,50 @@ export const STOCK_STATUS_META: Record<StockStatus, StockStatusMeta> = {
   }
 };
 
+interface MockVariantSpec {
+  attributes: { attributeId: string; valueLabels: string[] }[];
+  priceOverridesByIndex?: Record<number, number>;
+}
+
 interface MockProductSeed {
   id: string;
   sku: string;
   name: string;
   slug: string;
   imageUrl: string;
+  extraImages?: string[];
   categorySlug: string;
   subCategorySlug: string;
+  secondaryCategories?: { categorySlug: string; subCategorySlugs: string[] }[];
+  tagIds?: string[];
+  filterMaterial?: string;
   price: number;
   originalPrice?: number;
   stock: number;
   status: ProductStatus;
-  variationCount: number;
-  variationSummary?: string;
+  variantSpec?: MockVariantSpec;
   createdDaysAgo: number;
   updatedDaysAgo: number;
 }
 
 const IMG = {
-  resinaClassica: 'https://images.unsplash.com/photo-1559005446-facbaebc2537?auto=format&fit=crop&w=400&q=80',
-  natal: 'https://images.unsplash.com/photo-1512389142860-9c449e58a543?auto=format&fit=crop&w=400&q=80',
-  escultura: 'https://images.unsplash.com/photo-1564965176772-f7ad1035e947?auto=format&fit=crop&w=400&q=80',
-  tercoMadeira: 'https://images.unsplash.com/photo-1561738506-604920ddde0b?auto=format&fit=crop&w=400&q=80',
-  tercoCristal: 'https://images.unsplash.com/photo-1569845177077-2a37322a60c7?auto=format&fit=crop&w=400&q=80',
-  biblia: 'https://images.unsplash.com/photo-1504052434569-70ad5836ab65?auto=format&fit=crop&w=400&q=80',
-  livros: 'https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=400&q=80',
-  parede: 'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=400&q=80',
-  ambiente: 'https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=400&q=80',
-  camiseta1: 'https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=400&q=80',
-  camiseta2: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=400&q=80',
-  acessorio1: 'https://images.unsplash.com/photo-1611591437281-460bfbe1220a?auto=format&fit=crop&w=400&q=80',
-  acessorio2: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=400&q=80',
-  vela1: 'https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=400&q=80',
-  vela2: 'https://images.unsplash.com/photo-1572726729207-a78d6feb18d7?auto=format&fit=crop&w=400&q=80',
-  presente1: 'https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=400&q=80',
-  presente2: 'https://images.unsplash.com/photo-1513201099705-a9746e1e201f?auto=format&fit=crop&w=400&q=80'
+  resinaClassica: 'https://images.unsplash.com/photo-1559005446-facbaebc2537?auto=format&fit=crop&w=800&q=80',
+  natal: 'https://images.unsplash.com/photo-1512389142860-9c449e58a543?auto=format&fit=crop&w=800&q=80',
+  escultura: 'https://images.unsplash.com/photo-1564965176772-f7ad1035e947?auto=format&fit=crop&w=800&q=80',
+  tercoMadeira: 'https://images.unsplash.com/photo-1561738506-604920ddde0b?auto=format&fit=crop&w=800&q=80',
+  tercoCristal: 'https://images.unsplash.com/photo-1569845177077-2a37322a60c7?auto=format&fit=crop&w=800&q=80',
+  biblia: 'https://images.unsplash.com/photo-1504052434569-70ad5836ab65?auto=format&fit=crop&w=800&q=80',
+  livros: 'https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=800&q=80',
+  parede: 'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80',
+  ambiente: 'https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=800&q=80',
+  camiseta1: 'https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=800&q=80',
+  camiseta2: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=800&q=80',
+  acessorio1: 'https://images.unsplash.com/photo-1611591437281-460bfbe1220a?auto=format&fit=crop&w=800&q=80',
+  acessorio2: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=800&q=80',
+  vela1: 'https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=800&q=80',
+  vela2: 'https://images.unsplash.com/photo-1572726729207-a78d6feb18d7?auto=format&fit=crop&w=800&q=80',
+  presente1: 'https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=800&q=80',
+  presente2: 'https://images.unsplash.com/photo-1513201099705-a9746e1e201f?auto=format&fit=crop&w=800&q=80'
 };
 
 const DAY_MS = 86_400_000;
@@ -232,14 +285,22 @@ const MOCK_SEEDS: MockProductSeed[] = [
     name: 'Imagem Sagrada Família em Resina Importada 30cm',
     slug: 'imagem-sagrada-familia-resina-30cm',
     imageUrl: IMG.resinaClassica,
+    extraImages: [ IMG.escultura, IMG.ambiente ],
     categorySlug: 'imagens',
     subCategorySlug: 'sagrada-familia',
+    secondaryCategories: [ { categorySlug: 'decoracao', subCategorySlugs: [] } ],
+    tagIds: [ 'sagrada-familia', 'mais-vendidos', 'casamento' ],
+    filterMaterial: 'Resina',
     price: 189.9,
     originalPrice: 239.9,
     stock: 18,
     status: 'active',
-    variationCount: 3,
-    variationSummary: 'Pintura Clássica, Ouro Envelhecido, Marfim Sacro',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'acabamento', valueLabels: [ 'Pintura Clássica', 'Ouro Envelhecido', 'Marfim Sacro' ] }
+      ],
+      priceOverridesByIndex: { 1: 20990 }
+    },
     createdDaysAgo: 120,
     updatedDaysAgo: 1
   },
@@ -251,11 +312,16 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.tercoMadeira,
     categorySlug: 'tercos',
     subCategorySlug: 'tercos-tradicionais',
+    tagIds: [ 'sao-bento', 'mais-vendidos' ],
+    filterMaterial: 'Madeira',
     price: 49.9,
     stock: 34,
     status: 'active',
-    variationCount: 2,
-    variationSummary: 'Imbuia Escura, Nogueira Clara',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'acabamento', valueLabels: [ 'Imbuia Escura', 'Nogueira Clara' ] }
+      ]
+    },
     createdDaysAgo: 95,
     updatedDaysAgo: 2
   },
@@ -265,14 +331,19 @@ const MOCK_SEEDS: MockProductSeed[] = [
     name: 'Bíblia Sagrada Edição Pastoral Letra Grande Capa Dura',
     slug: 'biblia-sagrada-edicao-pastoral',
     imageUrl: IMG.biblia,
+    extraImages: [ IMG.livros ],
     categorySlug: 'biblias-e-livros',
     subCategorySlug: 'espiritualidade',
+    tagIds: [ 'primeira-eucaristia', 'mais-vendidos' ],
     price: 94.9,
     originalPrice: 119.9,
     stock: 4,
     status: 'active',
-    variationCount: 2,
-    variationSummary: 'Marrom Café, Bordô Litúrgico',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'cor', valueLabels: [ 'Marrom Café', 'Bordô Litúrgico' ] }
+      ]
+    },
     createdDaysAgo: 140,
     updatedDaysAgo: 3
   },
@@ -284,10 +355,11 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.natal,
     categorySlug: 'imagens',
     subCategorySlug: 'nossa-senhora',
+    tagIds: [ 'nossa-senhora-aparecida' ],
+    filterMaterial: 'Resina',
     price: 150.0,
     stock: 12,
     status: 'active',
-    variationCount: 0,
     createdDaysAgo: 64,
     updatedDaysAgo: 4
   },
@@ -299,12 +371,17 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.vela1,
     categorySlug: 'velas',
     subCategorySlug: 'velas-de-7-dias',
+    tagIds: [ 'sagrada-familia' ],
+    filterMaterial: 'Cera Natural',
     price: 29.9,
     originalPrice: 36.9,
     stock: 42,
     status: 'active',
-    variationCount: 3,
-    variationSummary: 'Mirra & Incenso, Lavanda Suave, Sem Perfume',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'aroma', valueLabels: [ 'Mirra & Incenso', 'Lavanda Suave', 'Sem Perfume' ] }
+      ]
+    },
     createdDaysAgo: 45,
     updatedDaysAgo: 5
   },
@@ -316,11 +393,16 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.parede,
     categorySlug: 'decoracao',
     subCategorySlug: 'crucifixos-de-parede',
+    tagIds: [ 'sao-damiao' ],
+    filterMaterial: 'Madeira',
     price: 129.9,
     stock: 2,
     status: 'active',
-    variationCount: 2,
-    variationSummary: '25cm, 35cm',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'tamanho', valueLabels: [ '25 cm', '35 cm' ] }
+      ]
+    },
     createdDaysAgo: 82,
     updatedDaysAgo: 6
   },
@@ -330,14 +412,21 @@ const MOCK_SEEDS: MockProductSeed[] = [
     name: 'Presépio de Natal Completo 11 Peças em Resina Clássica 20cm',
     slug: 'presepio-natal-resina-11-pecas-20cm',
     imageUrl: IMG.natal,
+    extraImages: [ IMG.resinaClassica ],
     categorySlug: 'imagens',
     subCategorySlug: 'presepios',
+    secondaryCategories: [ { categorySlug: 'decoracao', subCategorySlugs: [] } ],
+    tagIds: [ 'natal', 'advento', 'sagrada-familia' ],
+    filterMaterial: 'Resina',
     price: 389.9,
     originalPrice: 469.9,
     stock: 0,
     status: 'active',
-    variationCount: 2,
-    variationSummary: 'Pintura Clássica, Acabamento Perolado',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'acabamento', valueLabels: [ 'Pintura Clássica', 'Acabamento Perolado' ] }
+      ]
+    },
     createdDaysAgo: 28,
     updatedDaysAgo: 6
   },
@@ -349,11 +438,12 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.escultura,
     categorySlug: 'imagens',
     subCategorySlug: 'santos-de-devocao',
+    tagIds: [ 'sao-miguel-arcanjo' ],
+    filterMaterial: 'Resina',
     price: 169.9,
     originalPrice: 215.0,
     stock: 9,
     status: 'active',
-    variationCount: 0,
     createdDaysAgo: 53,
     updatedDaysAgo: 8
   },
@@ -365,10 +455,11 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.ambiente,
     categorySlug: 'decoracao',
     subCategorySlug: 'capelinhas',
+    tagIds: [ 'nossa-senhora-das-gracas' ],
+    filterMaterial: 'Madeira',
     price: 89.9,
     stock: 15,
     status: 'active',
-    variationCount: 0,
     createdDaysAgo: 70,
     updatedDaysAgo: 10
   },
@@ -380,11 +471,12 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.resinaClassica,
     categorySlug: 'imagens',
     subCategorySlug: 'santos-de-devocao',
+    tagIds: [ 'santa-teresinha' ],
+    filterMaterial: 'Resina',
     price: 119.9,
     originalPrice: 149.9,
     stock: 3,
     status: 'active',
-    variationCount: 0,
     createdDaysAgo: 105,
     updatedDaysAgo: 11
   },
@@ -396,10 +488,12 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.acessorio2,
     categorySlug: 'acessorios',
     subCategorySlug: 'escapularios',
+    secondaryCategories: [ { categorySlug: 'decoracao', subCategorySlugs: [ 'enfeites-de-porta' ] } ],
+    tagIds: [ 'sagrada-familia' ],
+    filterMaterial: 'Madeira',
     price: 59.9,
     stock: 22,
     status: 'active',
-    variationCount: 0,
     createdDaysAgo: 38,
     updatedDaysAgo: 12
   },
@@ -411,12 +505,17 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.tercoCristal,
     categorySlug: 'tercos',
     subCategorySlug: 'rosarios',
+    tagIds: [ 'nossa-senhora-aparecida', 'casamento', 'lancamento' ],
+    filterMaterial: 'Cristal',
     price: 64.9,
     originalPrice: 89.9,
     stock: 14,
     status: 'active',
-    variationCount: 2,
-    variationSummary: 'Pérola Branca, Cristal Champagne',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'acabamento', valueLabels: [ 'Pérola Branca', 'Cristal Champagne' ] }
+      ]
+    },
     createdDaysAgo: 21,
     updatedDaysAgo: 14
   },
@@ -428,11 +527,11 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.biblia,
     categorySlug: 'biblias-e-livros',
     subCategorySlug: 'espiritualidade',
+    tagIds: [ 'mais-vendidos' ],
     price: 149.9,
     originalPrice: 189.9,
     stock: 0,
     status: 'active',
-    variationCount: 0,
     createdDaysAgo: 62,
     updatedDaysAgo: 15
   },
@@ -444,12 +543,17 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.parede,
     categorySlug: 'decoracao',
     subCategorySlug: 'mandalas',
+    tagIds: [ 'divino-espirito-santo', 'lancamento' ],
+    filterMaterial: 'Madeira',
     price: 79.9,
     originalPrice: 109.9,
     stock: 11,
     status: 'active',
-    variationCount: 2,
-    variationSummary: 'Branco Provençal, Dourado Antigo',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'acabamento', valueLabels: [ 'Branco Provençal', 'Dourado Antigo' ] }
+      ]
+    },
     createdDaysAgo: 19,
     updatedDaysAgo: 17
   },
@@ -461,12 +565,18 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.camiseta1,
     categorySlug: 'camisetas',
     subCategorySlug: 'santos',
+    tagIds: [ 'sao-bento', 'mais-vendidos' ],
+    filterMaterial: 'Algodão',
     price: 69.9,
     originalPrice: 89.9,
     stock: 27,
     status: 'active',
-    variationCount: 6,
-    variationSummary: 'P/M/G/GG em Marrom Café e Off-White',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'cor', valueLabels: [ 'Marrom Café', 'Off-White' ] },
+        { attributeId: 'tamanho', valueLabels: [ 'P', 'M', 'G' ] }
+      ]
+    },
     createdDaysAgo: 44,
     updatedDaysAgo: 18
   },
@@ -478,11 +588,16 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.camiseta2,
     categorySlug: 'camisetas',
     subCategorySlug: 'santissima-trindade',
+    tagIds: [ 'sagrada-familia', 'lancamento' ],
+    filterMaterial: 'Algodão',
     price: 79.9,
     stock: 5,
     status: 'active',
-    variationCount: 4,
-    variationSummary: 'P, M, G, GG',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'tamanho', valueLabels: [ 'P', 'M', 'G', 'GG' ] }
+      ]
+    },
     createdDaysAgo: 16,
     updatedDaysAgo: 19
   },
@@ -494,11 +609,12 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.acessorio1,
     categorySlug: 'acessorios',
     subCategorySlug: 'medalhas',
+    tagIds: [ 'sao-miguel-arcanjo' ],
+    filterMaterial: 'Aço Inox',
     price: 54.9,
     originalPrice: 74.9,
     stock: 19,
     status: 'active',
-    variationCount: 0,
     createdDaysAgo: 58,
     updatedDaysAgo: 21
   },
@@ -510,11 +626,12 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.presente1,
     categorySlug: 'presentes',
     subCategorySlug: 'canecas',
+    tagIds: [ 'santa-teresinha', 'dia-das-maes' ],
+    filterMaterial: 'Porcelana',
     price: 39.9,
     originalPrice: 54.9,
     stock: 25,
     status: 'active',
-    variationCount: 0,
     createdDaysAgo: 73,
     updatedDaysAgo: 22
   },
@@ -526,11 +643,12 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.vela2,
     categorySlug: 'velas',
     subCategorySlug: 'velas-perfumadas',
+    tagIds: [ 'nossa-senhora-aparecida', 'dia-das-maes' ],
+    filterMaterial: 'Cera Natural',
     price: 49.9,
     originalPrice: 69.9,
     stock: 3,
     status: 'active',
-    variationCount: 0,
     createdDaysAgo: 31,
     updatedDaysAgo: 24
   },
@@ -542,12 +660,17 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.escultura,
     categorySlug: 'imagens',
     subCategorySlug: 'nossa-senhora',
+    tagIds: [ 'nossa-senhora-de-guadalupe', 'lancamento' ],
+    filterMaterial: 'Resina',
     price: 219.9,
     originalPrice: 259.9,
     stock: 7,
     status: 'active',
-    variationCount: 2,
-    variationSummary: 'Policromia Artesanal, Filetes em Ouro',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'acabamento', valueLabels: [ 'Policromia Artesanal', 'Filetes em Ouro' ] }
+      ]
+    },
     createdDaysAgo: 12,
     updatedDaysAgo: 25
   },
@@ -559,10 +682,11 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.tercoCristal,
     categorySlug: 'tercos',
     subCategorySlug: 'tercos-tradicionais',
+    tagIds: [ 'sao-miguel-arcanjo', 'lancamento' ],
+    filterMaterial: 'Hematita',
     price: 59.9,
     stock: 16,
     status: 'active',
-    variationCount: 0,
     createdDaysAgo: 14,
     updatedDaysAgo: 27
   },
@@ -574,11 +698,11 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.livros,
     categorySlug: 'biblias-e-livros',
     subCategorySlug: 'familia-e-casais',
+    tagIds: [ 'sagrada-familia', 'casamento' ],
     price: 169.9,
     originalPrice: 199.9,
     stock: 8,
     status: 'active',
-    variationCount: 0,
     createdDaysAgo: 34,
     updatedDaysAgo: 33
   },
@@ -590,11 +714,16 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.acessorio1,
     categorySlug: 'acessorios',
     subCategorySlug: 'pulseiras',
+    tagIds: [ 'nossa-senhora-das-gracas', 'dia-das-maes' ],
+    filterMaterial: 'Pérola',
     price: 69.9,
     stock: 2,
     status: 'active',
-    variationCount: 2,
-    variationSummary: '17cm (P/M), 19cm (G)',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'tamanho', valueLabels: [ '17 cm (P/M)', '19 cm (G)' ] }
+      ]
+    },
     createdDaysAgo: 48,
     updatedDaysAgo: 39
   },
@@ -606,11 +735,17 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.presente2,
     categorySlug: 'presentes',
     subCategorySlug: 'marcadores-de-pagina',
+    secondaryCategories: [ { categorySlug: 'tercos', subCategorySlugs: [ 'dezenas' ] } ],
+    tagIds: [ 'presente-de-batismo' ],
     price: 118.0,
     stock: 0,
     status: 'active',
-    variationCount: 3,
-    variationSummary: 'Kit 10 un., Kit 20 un., Kit 30 un.',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'kit', valueLabels: [ 'Kit 10 un.', 'Kit 20 un.', 'Kit 30 un.' ] }
+      ],
+      priceOverridesByIndex: { 1: 21900, 2: 31500 }
+    },
     createdDaysAgo: 88,
     updatedDaysAgo: 46
   },
@@ -622,11 +757,16 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.resinaClassica,
     categorySlug: 'imagens',
     subCategorySlug: 'anjos',
+    tagIds: [ 'anjo-da-guarda', 'presente-de-batismo' ],
+    filterMaterial: 'Resina',
     price: 92.9,
     stock: 10,
     status: 'draft',
-    variationCount: 2,
-    variationSummary: 'Azul Celeste, Rosa Nude',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'cor', valueLabels: [ 'Azul Celeste', 'Rosa Nude' ] }
+      ]
+    },
     createdDaysAgo: 5,
     updatedDaysAgo: 2
   },
@@ -638,10 +778,11 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.tercoMadeira,
     categorySlug: 'tercos',
     subCategorySlug: 'dezenas',
+    tagIds: [ 'nossa-senhora-de-fatima' ],
+    filterMaterial: 'Madeira',
     price: 27.9,
     stock: 40,
     status: 'draft',
-    variationCount: 0,
     createdDaysAgo: 9,
     updatedDaysAgo: 5
   },
@@ -653,11 +794,11 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.livros,
     categorySlug: 'biblias-e-livros',
     subCategorySlug: 'santos-e-biografias',
+    tagIds: [ 'nossa-senhora-das-gracas' ],
     price: 49.9,
     originalPrice: 64.9,
     stock: 4,
     status: 'draft',
-    variationCount: 0,
     createdDaysAgo: 22,
     updatedDaysAgo: 13
   },
@@ -669,11 +810,16 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.ambiente,
     categorySlug: 'decoracao',
     subCategorySlug: 'quadros',
+    tagIds: [ 'sagrado-coracao-de-jesus' ],
+    filterMaterial: 'Madeira',
     price: 179.9,
     stock: 6,
     status: 'draft',
-    variationCount: 2,
-    variationSummary: 'Moldura Dourada, Moldura Carvalho',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'acabamento', valueLabels: [ 'Moldura Dourada', 'Moldura Carvalho' ] }
+      ]
+    },
     createdDaysAgo: 40,
     updatedDaysAgo: 35
   },
@@ -685,11 +831,16 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.camiseta2,
     categorySlug: 'camisetas',
     subCategorySlug: 'nossa-senhora',
+    tagIds: [ 'nossa-senhora-das-gracas' ],
+    filterMaterial: 'Algodão',
     price: 74.9,
     stock: 0,
     status: 'draft',
-    variationCount: 4,
-    variationSummary: 'P, M, G, GG',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'tamanho', valueLabels: [ 'P', 'M', 'G', 'GG' ] }
+      ]
+    },
     createdDaysAgo: 61,
     updatedDaysAgo: 52
   },
@@ -701,10 +852,11 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.vela2,
     categorySlug: 'velas',
     subCategorySlug: 'velas-votivas',
+    tagIds: [ 'advento', 'natal' ],
+    filterMaterial: 'Cera Natural',
     price: 68.0,
     stock: 1,
     status: 'draft',
-    variationCount: 0,
     createdDaysAgo: 74,
     updatedDaysAgo: 64
   },
@@ -716,11 +868,16 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.presente2,
     categorySlug: 'presentes',
     subCategorySlug: 'chaveiros',
+    tagIds: [ 'sao-bento' ],
+    filterMaterial: 'Couro Legítimo',
     price: 34.9,
     stock: 29,
     status: 'draft',
-    variationCount: 2,
-    variationSummary: 'Couro Caramelo, Couro Tabaco',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'cor', valueLabels: [ 'Couro Caramelo', 'Couro Tabaco' ] }
+      ]
+    },
     createdDaysAgo: 85,
     updatedDaysAgo: 78
   },
@@ -732,10 +889,11 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.escultura,
     categorySlug: 'imagens',
     subCategorySlug: 'santos-de-devocao',
+    tagIds: [ 'sao-jose' ],
+    filterMaterial: 'Pó de Mármore',
     price: 134.9,
     stock: 0,
     status: 'archived',
-    variationCount: 0,
     createdDaysAgo: 180,
     updatedDaysAgo: 96
   },
@@ -747,11 +905,16 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.tercoCristal,
     categorySlug: 'tercos',
     subCategorySlug: 'tercos-infantis',
+    tagIds: [ 'anjo-da-guarda', 'presente-de-batismo' ],
+    filterMaterial: 'Silicone',
     price: 32.9,
     stock: 13,
     status: 'archived',
-    variationCount: 2,
-    variationSummary: 'Azul Pastel, Rosa Claro',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'cor', valueLabels: [ 'Azul Pastel', 'Rosa Claro' ] }
+      ]
+    },
     createdDaysAgo: 165,
     updatedDaysAgo: 108
   },
@@ -763,10 +926,10 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.livros,
     categorySlug: 'biblias-e-livros',
     subCategorySlug: 'catequese',
+    tagIds: [ 'primeira-eucaristia' ],
     price: 38.9,
     stock: 3,
     status: 'archived',
-    variationCount: 0,
     createdDaysAgo: 210,
     updatedDaysAgo: 120
   },
@@ -778,11 +941,15 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.camiseta1,
     categorySlug: 'camisetas',
     subCategorySlug: 'frases-biblicas',
+    filterMaterial: 'Algodão',
     price: 64.9,
     stock: 8,
     status: 'archived',
-    variationCount: 3,
-    variationSummary: 'M, G, GG',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'tamanho', valueLabels: [ 'M', 'G', 'GG' ] }
+      ]
+    },
     createdDaysAgo: 195,
     updatedDaysAgo: 134
   },
@@ -794,11 +961,15 @@ const MOCK_SEEDS: MockProductSeed[] = [
     imageUrl: IMG.acessorio2,
     categorySlug: 'acessorios',
     subCategorySlug: 'correntes',
+    filterMaterial: 'Aço Inox',
     price: 84.9,
     stock: 21,
     status: 'archived',
-    variationCount: 2,
-    variationSummary: '45cm, 50cm',
+    variantSpec: {
+      attributes: [
+        { attributeId: 'tamanho', valueLabels: [ '45 cm', '50 cm (Corrente)' ] }
+      ]
+    },
     createdDaysAgo: 240,
     updatedDaysAgo: 150
   }
@@ -812,38 +983,202 @@ export const getSubCategoryBySlug = ( categorySlug: string, subCategorySlug: str
   return getCategoryBySlug( categorySlug )?.subCategories.find( ( sub ) => sub.slug === subCategorySlug );
 };
 
+const distributeStockAcrossVariants = ( totalStock: number, count: number ): number[] => {
+  if ( count <= 0 ) {
+    return [];
+  }
+
+  const base = Math.floor( totalStock / count );
+  let remainder = totalStock % count;
+
+  return Array.from( { length: count }, () => {
+    const extra = remainder > 0 ? 1 : 0;
+    remainder -= extra;
+    return base + extra;
+  } );
+};
+
+const buildSeedVariants = (
+  seed: MockProductSeed,
+  attributeCatalog: CatalogAttribute[],
+  defaultPriceCents: number,
+  defaultCompareAtPriceCents?: number
+): { variantAttributes: ProductAttributeAssignment[]; variants: ProductVariant[] } => {
+  const firstEntry = seed.variantSpec?.attributes[ 0 ];
+  if ( !firstEntry ) {
+    return { variantAttributes: [], variants: [] };
+  }
+
+  const attribute = attributeCatalog.find( ( item ) => item.id === firstEntry.attributeId );
+  if ( !attribute ) {
+    return { variantAttributes: [], variants: [] };
+  }
+
+  const resolvedOptions = firstEntry.valueLabels.map( ( label ) => {
+    const targetSlug = slugifyText( label );
+    const matched = attribute.values.find( ( val ) => val.slug === targetSlug || val.label === label );
+    return matched
+      ? { id: matched.id, label: matched.label }
+      : { id: `${ attribute.id }:${ targetSlug }`, label };
+  } );
+
+  const variantAttributes: ProductAttributeAssignment[] = [
+    {
+      attributeId: attribute.id,
+      valueIds: resolvedOptions.map( ( item ) => item.id )
+    }
+  ];
+
+  const stockAllocations = distributeStockAcrossVariants( seed.stock, resolvedOptions.length );
+  const usedSkus = new Set<string>();
+
+  const variants: ProductVariant[] = resolvedOptions.map( ( opt, index ) => {
+    const suffix = toSkuSegment( opt.label, 5 );
+    let candidateSku = `${ seed.sku }-${ suffix }`;
+    let suffixCounter = 2;
+
+    while ( usedSkus.has( candidateSku ) ) {
+      candidateSku = `${ seed.sku }-${ suffix }-${ suffixCounter }`;
+      suffixCounter += 1;
+    }
+
+    usedSkus.add( candidateSku );
+
+    const customPrice = seed.variantSpec?.priceOverridesByIndex?.[ index ];
+    const resolvedPrice = customPrice ?? defaultPriceCents;
+    const resolvedCompareAt = defaultCompareAtPriceCents !== undefined && defaultCompareAtPriceCents > resolvedPrice
+      ? defaultCompareAtPriceCents
+      : null;
+
+    return {
+      id: `${ seed.id }-var-${ index + 1 }`,
+      optionValueIds: { [ attribute.id ]: opt.id },
+      optionSummary: opt.label,
+      nameOverride: null,
+      sku: candidateSku,
+      priceCentsOverride: resolvedPrice,
+      compareAtPriceCentsOverride: resolvedCompareAt,
+      stock: stockAllocations[ index ] ?? 0,
+      isActive: true
+    };
+  } );
+
+  return { variantAttributes, variants };
+};
+
+const buildSeedDescriptions = ( seed: MockProductSeed, categoryLabel: string ): { shortDescription: string; longDescriptionHtml: string } => {
+  const shortDescription = `${ seed.name }. Curadoria especial da Sagrada Família na categoria ${ categoryLabel }, com acabamento refinado e envio protegido.`;
+  const longDescriptionHtml = '<p>Peça selecionada com cuidado pela curadoria da <strong>Sagrada Família</strong>, unindo beleza sacra, durabilidade e significado para abençoar o seu lar ou compor um presente especial.</p><h3>Destaques da peça</h3><ul><li>Acabamento artesanal conferido individualmente antes do envio;</li><li>Ideal para oratórios residenciais, momentos de oração e datas especiais;</li><li>Embalagem reforçada para chegar em perfeitas condições até você.</li></ul>';
+
+  return { shortDescription, longDescriptionHtml };
+};
+
 export const createMockProducts = (): AdminProduct[] => {
   const baseMs = Date.now();
+  const attributeCatalog = createInitialAttributes();
+  const materialAttribute = attributeCatalog.find( ( attr ) => attr.id === 'material' );
 
   return MOCK_SEEDS.map( ( seed, index ) => {
     const category = getCategoryBySlug( seed.categorySlug );
-    const subCategory = getSubCategoryBySlug( seed.categorySlug, seed.subCategorySlug );
+    const priceCents = Math.round( seed.price * 100 );
+    const compareAtPriceCents = seed.originalPrice !== undefined ? Math.round( seed.originalPrice * 100 ) : undefined;
+    const { variantAttributes, variants } = buildSeedVariants( seed, attributeCatalog, priceCents, compareAtPriceCents );
+    const hasVariants = variants.length > 0;
+    const { shortDescription, longDescriptionHtml } = buildSeedDescriptions( seed, category?.label ?? seed.categorySlug );
+
+    const categories: ProductCategoryAssignment[] = [
+      {
+        categorySlug: seed.categorySlug,
+        subCategorySlugs: seed.subCategorySlug ? [ seed.subCategorySlug ] : [],
+        isPrimary: true,
+        primarySubCategorySlug: seed.subCategorySlug || undefined
+      },
+      ...( seed.secondaryCategories ?? [] ).map( ( secondary ) => ( {
+        categorySlug: secondary.categorySlug,
+        subCategorySlugs: [ ...secondary.subCategorySlugs ],
+        isPrimary: false
+      } ) )
+    ];
+
+    const images: ProductImageItem[] = [
+      {
+        id: `${ seed.id }-img-1`,
+        url: seed.imageUrl,
+        alt: seed.name,
+        backgroundRemoved: false,
+        variantId: null
+      },
+      ...( seed.extraImages ?? [] ).map( ( url, extraIndex ) => ( {
+        id: `${ seed.id }-img-${ extraIndex + 2 }`,
+        url,
+        alt: `${ seed.name } — detalhe ${ extraIndex + 2 }`,
+        backgroundRemoved: false,
+        variantId: null
+      } ) )
+    ];
+
+    const filterAttributes: ProductAttributeAssignment[] = [];
+    if ( seed.filterMaterial && materialAttribute ) {
+      const materialSlug = slugifyText( seed.filterMaterial );
+      const matchedValue = materialAttribute.values.find( ( val ) => val.slug === materialSlug );
+      if ( matchedValue ) {
+        filterAttributes.push( {
+          attributeId: materialAttribute.id,
+          valueIds: [ matchedValue.id ]
+        } );
+      }
+    }
+
+    const effectiveStock = hasVariants
+      ? variants.reduce( ( sum, variant ) => sum + ( variant.isActive ? variant.stock : 0 ), 0 )
+      : seed.stock;
 
     return {
       id: seed.id,
-      sku: seed.sku,
       name: seed.name,
       slug: seed.slug,
-      imageUrl: seed.imageUrl,
-      categorySlug: seed.categorySlug,
-      categoryLabel: category?.label ?? seed.categorySlug,
-      subCategorySlug: seed.subCategorySlug,
-      subCategoryLabel: subCategory?.label ?? seed.subCategorySlug,
-      price: seed.price,
-      originalPrice: seed.originalPrice,
-      stock: seed.stock,
       status: seed.status,
-      variationCount: seed.variationCount,
-      variationSummary: seed.variationSummary,
+      sku: hasVariants ? undefined : seed.sku,
+      shortDescription,
+      longDescriptionHtml,
+      priceCents,
+      compareAtPriceCents,
+      stock: effectiveStock,
+      images,
+      categories,
+      tagIds: [ ...( seed.tagIds ?? [] ) ],
+      filterAttributes,
+      hasVariants,
+      variantAttributes,
+      variants,
       createdAt: daysAgoIso( seed.createdDaysAgo, baseMs, ( index * 47 ) % 600 ),
       updatedAt: daysAgoIso( seed.updatedDaysAgo, baseMs, ( index * 73 ) % 360 )
     };
   } );
 };
 
-export const findMockProductById = ( id: string ): AdminProduct | undefined => {
-  return createMockProducts().find( ( item ) => item.id === id );
-};
+export const cloneProductCollections = <T extends Pick<AdminProduct, 'images' | 'categories' | 'tagIds' | 'filterAttributes' | 'variantAttributes' | 'variants'>>(
+  source: T
+): Pick<AdminProduct, 'images' | 'categories' | 'tagIds' | 'filterAttributes' | 'variantAttributes' | 'variants'> => ( {
+  images: source.images.map( ( img ) => ( { ...img } ) ),
+  categories: source.categories.map( ( cat ) => ( {
+    ...cat,
+    subCategorySlugs: [ ...cat.subCategorySlugs ]
+  } ) ),
+  tagIds: [ ...source.tagIds ],
+  filterAttributes: source.filterAttributes.map( ( attr ) => ( {
+    ...attr,
+    valueIds: [ ...attr.valueIds ]
+  } ) ),
+  variantAttributes: source.variantAttributes.map( ( attr ) => ( {
+    ...attr,
+    valueIds: [ ...attr.valueIds ]
+  } ) ),
+  variants: source.variants.map( ( variant ) => ( {
+    ...variant,
+    optionValueIds: { ...variant.optionValueIds }
+  } ) )
+} );
 
 export const getStockStatus = ( stock: number ): StockStatus => {
   if ( stock <= 0 ) {
@@ -857,16 +1192,175 @@ export const getStockStatus = ( stock: number ): StockStatus => {
   return 'in_stock';
 };
 
-export const getDiscountPercentage = ( price: number, originalPrice?: number ): number | null => {
-  if ( originalPrice === undefined || originalPrice <= price ) {
+export const getDiscountPercentageCents = ( priceCents: number, compareAtPriceCents?: number ): number | null => {
+  if ( compareAtPriceCents === undefined || compareAtPriceCents <= priceCents || priceCents <= 0 ) {
     return null;
   }
 
-  return Math.round( ( ( originalPrice - price ) / originalPrice ) * 100 );
+  return Math.round( ( ( compareAtPriceCents - priceCents ) / compareAtPriceCents ) * 100 );
 };
 
-export const getPixPrice = ( price: number ): number => {
-  return +( price * ( 1 - PIX_DISCOUNT_RATE ) ).toFixed( 2 );
+export const getPixPriceCents = ( priceCents: number ): number => {
+  return Math.round( priceCents * ( 1 - PIX_DISCOUNT_RATE ) );
+};
+
+export const getPrimaryCategoryAssignment = ( product: Pick<AdminProduct, 'categories'> ): ProductCategoryAssignment | undefined => {
+  return product.categories.find( ( item ) => item.isPrimary ) ?? product.categories[ 0 ];
+};
+
+export const getPrimaryCategoryLabels = ( product: Pick<AdminProduct, 'categories'> ): {
+  categorySlug: string;
+  categoryLabel: string;
+  subCategorySlug: string;
+  subCategoryLabel: string;
+  primaryDisplayLabel: string;
+  extraCategoryCount: number;
+  allCategoryLabels: string[];
+} => {
+  const primary = getPrimaryCategoryAssignment( product );
+  const category = primary ? getCategoryBySlug( primary.categorySlug ) : undefined;
+  const primarySubSlug = primary?.primarySubCategorySlug ?? '';
+  const subCategory = primary && primarySubSlug ? getSubCategoryBySlug( primary.categorySlug, primarySubSlug ) : undefined;
+
+  const fallbackSubLabels = primary && !subCategory && primary.subCategorySlugs.length > 0
+    ? primary.subCategorySlugs.map( ( slug ) => getSubCategoryBySlug( primary.categorySlug, slug )?.label ?? slug )
+    : [];
+
+  const categoryLabel = category?.label ?? ( primary?.categorySlug || 'Sem categoria' );
+  const subCategoryLabel = subCategory?.label
+    ?? ( fallbackSubLabels.length > 0 ? fallbackSubLabels.join( ', ' ) : ( primary ? 'Categoria pai (principal)' : 'Sem subcategoria' ) );
+  const primaryDisplayLabel = subCategory ? `${ categoryLabel } › ${ subCategory.label }` : categoryLabel;
+
+  const allCategoryLabels = product.categories.map( ( assignment ) => {
+    const catLabel = getCategoryBySlug( assignment.categorySlug )?.label ?? assignment.categorySlug;
+    if ( assignment.subCategorySlugs.length === 0 ) {
+      return catLabel;
+    }
+
+    const subLabels = assignment.subCategorySlugs.map( ( subSlug ) => (
+      getSubCategoryBySlug( assignment.categorySlug, subSlug )?.label ?? subSlug
+    ) );
+    return `${ catLabel } (${ subLabels.join( ', ' ) })`;
+  } );
+
+  return {
+    categorySlug: primary?.categorySlug ?? '',
+    categoryLabel,
+    subCategorySlug: primarySubSlug,
+    subCategoryLabel,
+    primaryDisplayLabel,
+    extraCategoryCount: Math.max( 0, product.categories.length - 1 ),
+    allCategoryLabels
+  };
+};
+
+export const getCoverImageUrl = ( product: Pick<AdminProduct, 'images'> ): string => {
+  const sharedCover = product.images.find( ( img ) => img.variantId === null );
+  return sharedCover?.url ?? product.images[ 0 ]?.url ?? '';
+};
+
+export const getVariantDisplayName = ( productName: string, variant: Pick<ProductVariant, 'nameOverride' | 'optionSummary'> ): string => {
+  const custom = variant.nameOverride?.trim();
+  if ( custom ) {
+    return custom;
+  }
+
+  const baseName = productName.trim() || 'Produto sem nome';
+  return variant.optionSummary ? `${ baseName } - ${ variant.optionSummary }` : baseName;
+};
+
+export const getVariantGalleryImages = ( images: ProductImageItem[], variantId: string ): ProductImageItem[] => {
+  const variantExtras = images.filter( ( img ) => img.variantId === variantId );
+  const sharedImages = images.filter( ( img ) => img.variantId === null );
+  return [ ...variantExtras, ...sharedImages ];
+};
+
+export const getEffectiveProductStock = ( product: Pick<AdminProduct, 'hasVariants' | 'variants' | 'stock'> ): number => {
+  if ( !product.hasVariants ) {
+    return Math.max( 0, Math.round( product.stock ) );
+  }
+
+  return product.variants.reduce( ( total, variant ) => {
+    return total + ( variant.isActive ? Math.max( 0, Math.round( variant.stock ) ) : 0 );
+  }, 0 );
+};
+
+export const getEffectivePriceRangeCents = ( product: {
+  hasVariants: boolean;
+  variants: ProductVariant[];
+  priceCents: number | null;
+} ): {
+  minCents: number;
+  maxCents: number;
+  hasRange: boolean;
+} => {
+  if ( !product.hasVariants ) {
+    const simplePrice = product.priceCents ?? 0;
+    return {
+      minCents: simplePrice,
+      maxCents: simplePrice,
+      hasRange: false
+    };
+  }
+
+  const activeVariants = product.variants.filter( ( item ) => item.isActive );
+  const pool = activeVariants.length > 0 ? activeVariants : product.variants;
+  const validPrices = pool
+    .map( ( item ) => item.priceCentsOverride )
+    .filter( ( price ): price is number => price !== null && price > 0 );
+
+  if ( validPrices.length === 0 ) {
+    const fallbackPrice = product.priceCents ?? 0;
+    return {
+      minCents: fallbackPrice,
+      maxCents: fallbackPrice,
+      hasRange: false
+    };
+  }
+
+  const minCents = Math.min( ...validPrices );
+  const maxCents = Math.max( ...validPrices );
+
+  return {
+    minCents,
+    maxCents,
+    hasRange: minCents !== maxCents
+  };
+};
+
+export const resolveLowestVariantPricing = ( variants: ProductVariant[] ): {
+  priceCents: number;
+  compareAtPriceCents?: number;
+} => {
+  const activePool = variants.filter( ( variant ) => variant.isActive );
+  const pool = activePool.length > 0 ? activePool : variants;
+  const priced = pool
+    .filter( ( variant ) => variant.priceCentsOverride !== null && variant.priceCentsOverride > 0 )
+    .sort( ( a, b ) => ( a.priceCentsOverride ?? 0 ) - ( b.priceCentsOverride ?? 0 ) );
+
+  const lowest = priced[ 0 ];
+  if ( !lowest || lowest.priceCentsOverride === null ) {
+    return { priceCents: 0, compareAtPriceCents: undefined };
+  }
+
+  const compareAtPriceCents = lowest.compareAtPriceCentsOverride != null && lowest.compareAtPriceCentsOverride > lowest.priceCentsOverride
+    ? lowest.compareAtPriceCentsOverride
+    : undefined;
+
+  return {
+    priceCents: lowest.priceCentsOverride,
+    compareAtPriceCents
+  };
+};
+
+export const getProductAllSkus = ( product: Pick<AdminProduct, 'hasVariants' | 'sku' | 'variants'> ): string[] => {
+  if ( !product.hasVariants ) {
+    return product.sku ? [ product.sku ] : [];
+  }
+
+  return product.variants
+    .map( ( variant ) => variant.sku )
+    .filter( ( sku ) => sku.trim().length > 0 );
 };
 
 const currencyFormatter = new Intl.NumberFormat( 'pt-BR', {
@@ -897,8 +1391,8 @@ const getLocalDayStartMs = ( date: Date ): number => {
   return new Date( date.getFullYear(), date.getMonth(), date.getDate() ).getTime();
 };
 
-export const formatCurrency = ( value: number ): string => {
-  return currencyFormatter.format( value );
+export const formatCurrencyCents = ( cents: number ): string => {
+  return currencyFormatter.format( cents / 100 );
 };
 
 export const formatShortDate = ( isoDate: string ): string => {

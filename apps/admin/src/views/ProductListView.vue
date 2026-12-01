@@ -25,7 +25,7 @@
       <TablePaginationBar :page="page" :page-size="pageSize" :total-items="totalFiltered" :page-range-start="pageRangeStart" :page-range-end="pageRangeEnd" @update:page="page = $event" @update:page-size="pageSize = $event" />
     </Card>
 
-    <ProductsQuickViewSheet :open="isQuickViewOpen" :product="quickViewProduct" @update:open="isQuickViewOpen = $event" @duplicate="handleDuplicateProduct" @save="handleQuickSaveProduct" />
+    <ProductQuickEditSheet :open="isQuickViewOpen" :product="quickViewProduct" @update:open="isQuickViewOpen = $event" @duplicate="handleDuplicateProduct" @save="handleQuickSaveProduct" />
 
     <ProductsBulkDialogs :active-modal="activeBulkModal" :selected-products="selectedProducts" :single-delete-target="singleDeleteTarget" @update:active-modal="activeBulkModal = $event" @confirm-price="handleBulkPrice" @confirm-promotion="handleBulkPromotion" @confirm-stock="handleBulkStock" @confirm-category="handleBulkCategory" @confirm-delete="handleConfirmDelete" />
   </div>
@@ -39,12 +39,12 @@
   import { Button } from '@sagrada-familia/ui/button';
   import { Card } from '@sagrada-familia/ui/card';
   import PageHeader from '@/components/common/PageHeader.vue';
-  import ProductsBulkActionBar from '@/components/products/ProductsBulkActionBar.vue';
-  import ProductsBulkDialogs, { type BulkModalType } from '@/components/products/ProductsBulkDialogs.vue';
-  import ProductsKpiCards from '@/components/products/ProductsKpiCards.vue';
-  import ProductsQuickViewSheet from '@/components/products/ProductsQuickViewSheet.vue';
-  import ProductsTable from '@/components/products/ProductsTable.vue';
-  import ProductsToolbar from '@/components/products/ProductsToolbar.vue';
+  import ProductsBulkActionBar from '@/components/products/list/ProductsBulkActionBar.vue';
+  import ProductsBulkDialogs, { type BulkModalType } from '@/components/products/list/ProductsBulkDialogs.vue';
+  import ProductsKpiCards from '@/components/products/list/ProductsKpiCards.vue';
+  import ProductQuickEditSheet from '@/components/products/list/ProductQuickEditSheet.vue';
+  import ProductsTable from '@/components/products/list/ProductsTable.vue';
+  import ProductsToolbar from '@/components/products/list/ProductsToolbar.vue';
   import TableColumnToggle from '@/components/table/TableColumnToggle.vue';
   import TablePaginationBar from '@/components/table/TablePaginationBar.vue';
   import { useProductsTable, type BulkPriceMode, type BulkPromotionMode, type BulkStockMode, type QuickEditProductPayload } from '@/composables/useProductsTable';
@@ -93,11 +93,19 @@
     router.push( { name: 'product-edit', params: { id: product.id } } );
   };
 
+  const formatProductIdentity = ( product: AdminProduct ): string => {
+    if ( product.hasVariants ) {
+      return `${ product.name } (${ product.variants.length } variações)`;
+    }
+
+    return product.sku ? `${ product.name } (${ product.sku })` : product.name;
+  };
+
   const handleDuplicateProduct = ( product: AdminProduct ) => {
     const copy = duplicateProduct( product.id );
     if ( copy ) {
       toast.success( 'Produto duplicado como rascunho', {
-        description: `${ copy.name } (${ copy.sku })`
+        description: formatProductIdentity( copy )
       } );
     }
   };
@@ -117,7 +125,7 @@
 
     if ( updated ) {
       toast.success( 'Produto atualizado', {
-        description: `${ updated.name } (${ updated.sku })`
+        description: formatProductIdentity( updated )
       } );
     }
   };
@@ -186,7 +194,7 @@
       const removed = deleteProduct( target.id );
       if ( removed ) {
         toast.success( 'Produto removido da listagem', {
-          description: `${ removed.name } (${ removed.sku })`
+          description: formatProductIdentity( removed )
         } );
       }
       return;

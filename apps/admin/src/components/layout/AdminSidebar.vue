@@ -27,19 +27,19 @@
       </div>
 
       <!-- Navigation Groups -->
-      <div class="relative z-10 flex-1 overflow-y-auto px-3 py-5 space-y-5">
-        <div class="space-y-1.5" v-for="( group, groupIndex ) in navigationGroups" :key="group.id">
-          <p class="px-3 mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-gold-bright/65" v-if="!collapsed">
+      <div class="sidebar-scroll relative z-10 flex-1 overflow-y-auto px-3 py-3.5 space-y-4">
+        <div class="space-y-1" v-for="( group, groupIndex ) in navigationGroups" :key="group.id">
+          <p class="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-gold-bright/65" v-if="!collapsed">
             {{ group.label }}
           </p>
 
           <div class="mx-2 mb-2 h-px bg-gold-light/15" aria-hidden="true" v-else-if="groupIndex > 0" />
 
-          <ul class="space-y-1">
+          <ul class="space-y-0.5">
             <li v-for="item in group.items" :key="item.key">
               <Tooltip :disabled="!collapsed">
                 <TooltipTrigger :as-child="true">
-                  <RouterLink class="group relative flex items-center rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright" :to="item.to" :aria-label="collapsed ? item.label : undefined" :aria-current="isRouteActive( item.routeName ) ? 'page' : undefined" :class="[ collapsed ? 'justify-center h-11 w-11 mx-auto' : 'gap-3 px-3 py-2.5', isRouteActive( item.routeName ) ? 'bg-gold-bright/15 text-background border-gold-bright/30 shadow-warm-sm' : 'border-transparent text-background/70 hover:text-background hover:bg-background/[0.06]' ]" @click="handleNavigate">
+                  <RouterLink class="group relative flex items-center rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright" :to="item.to" :aria-label="collapsed ? item.label : undefined" :aria-current="isRouteActive( item.routeName ) ? 'page' : undefined" :class="[ collapsed ? 'justify-center h-10 w-10 mx-auto' : 'gap-3 px-3 py-2', isRouteActive( item.routeName ) ? 'bg-gold-bright/15 text-background border-gold-bright/30 shadow-warm-sm' : 'border-transparent text-background/70 hover:text-background hover:bg-background/[0.06]' ]" @click="handleNavigate">
                     <span class="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 rounded-full bg-gold-bright" aria-hidden="true" v-if="!collapsed && isRouteActive( item.routeName )" />
 
                     <component class="size-[18px] shrink-0 transition-colors" aria-hidden="true" :is="item.icon" :class="isRouteActive( item.routeName ) ? 'text-gold-bright' : 'text-background/60 group-hover:text-gold-bright'" />
@@ -85,7 +85,7 @@
 
 <script setup lang="ts">
   import type { Component } from 'vue';
-  import { BarChart3, FolderTree, LayoutDashboard, Package, PanelLeftClose, PanelLeftOpen, Settings, ShoppingBag, SlidersHorizontal, TicketPercent, Users, X } from '@lucide/vue';
+  import { BarChart3, FolderTree, LayoutDashboard, Package, PanelLeftClose, PanelLeftOpen, Settings, ShoppingBag, SlidersHorizontal, Tags, TicketPercent, Users, X } from '@lucide/vue';
   import { RouterLink, useRoute } from 'vue-router';
   import { horizontal2dLogo } from '@sagrada-familia/assets';
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -169,6 +169,13 @@
           icon: FolderTree
         },
         {
+          key: 'tags',
+          label: 'Tags',
+          routeName: 'tags',
+          to: '/tags',
+          icon: Tags
+        },
+        {
           key: 'attributes',
           label: 'Atributos',
           routeName: 'attributes',
@@ -226,3 +233,27 @@
     }
   ];
 </script>
+
+<style scoped>
+  .sidebar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--gold-light) / 0.25) transparent;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--gold-light) / 0.22);
+    border-radius: 9999px;
+  }
+
+  .sidebar-scroll:hover::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--gold-light) / 0.42);
+  }
+</style>

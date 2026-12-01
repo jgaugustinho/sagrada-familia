@@ -4,7 +4,7 @@
       <template v-if="product">
         <SheetHeader class="border-b border-gold-light/25 bg-surface/45 px-6 py-4 pr-12 text-left shrink-0 space-y-0">
           <div class="flex items-center gap-4 min-w-0">
-            <img class="aspect-square size-20 sm:size-24 rounded-xl border border-gold-light/40 bg-card object-cover shrink-0 shadow-warm-sm" :src="product.imageUrl" :alt="product.name" />
+            <img class="aspect-square size-20 sm:size-24 rounded-xl border border-gold-light/40 bg-card object-cover shrink-0 shadow-warm-sm" :src="getCoverImageUrl( product )" :alt="product.name" />
 
             <div class="min-w-0 flex-1 space-y-1.5">
               <div class="flex flex-wrap items-center gap-2">
@@ -28,9 +28,10 @@
               </SheetTitle>
 
               <SheetDescription class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                <span class="font-mono">{{ draftSku.trim() || product.sku }}</span>
-                <span aria-hidden="true">&bull;</span>
-                <span>{{ product.variationCount > 0 ? `${ product.variationCount } variações` : 'Produto simples' }}</span>
+                <span class="font-mono" v-if="!product.hasVariants">{{ draftSku.trim() || product.sku }}</span>
+                <span v-else>{{ product.variants.length }} {{ product.variants.length === 1 ? 'variação' : 'variações' }} &bull; SKU por variação</span>
+                <span aria-hidden="true" v-if="!product.hasVariants">&bull;</span>
+                <span v-if="!product.hasVariants">Produto simples</span>
               </SheetDescription>
             </div>
           </div>
@@ -53,7 +54,7 @@
 
           <!-- Identification -->
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
-            <div class="space-y-1.5 sm:col-span-8">
+            <div class="space-y-1.5" :class="product.hasVariants ? 'sm:col-span-12' : 'sm:col-span-8'">
               <Label for="quick-edit-name" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                 Nome do produto
               </Label>
@@ -61,7 +62,7 @@
               <Input id="quick-edit-name" type="text" class="h-10 rounded-xl border-gold-light/50 bg-background" placeholder="Ex.: Imagem Sagrada Família 30cm" v-model="draftName" />
             </div>
 
-            <div class="space-y-1.5 sm:col-span-4">
+            <div class="space-y-1.5 sm:col-span-4" v-if="!product.hasVariants">
               <Label for="quick-edit-sku" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                 SKU
               </Label>
@@ -74,7 +75,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div class="space-y-1.5">
               <Label for="quick-edit-category" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                Categoria
+                Categoria principal
               </Label>
 
               <Select :model-value="draftCategorySlug" @update:model-value="handleCategoryChange">
@@ -94,12 +95,12 @@
 
             <div class="space-y-1.5">
               <Label for="quick-edit-subcategory" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                Subcategoria
+                Subcategoria principal
               </Label>
 
               <Select v-model="draftSubCategorySlug">
                 <SelectTrigger id="quick-edit-subcategory" class="h-10 rounded-xl border-gold-light/50 bg-background">
-                  <SelectValue placeholder="Selecione uma subcategoria" />
+                  <SelectValue placeholder="Opcional" />
                 </SelectTrigger>
 
                 <SelectContent>
@@ -118,45 +119,27 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div class="space-y-1.5">
                 <Label for="quick-edit-price" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                  Preço de venda
+                  {{ product.hasVariants ? 'Preço inicial' : 'Preço de venda' }}
                 </Label>
 
-                <InputGroup class="h-10">
-                  <InputGroupAddon align="inline-start">
-                    <InputGroupText>R$</InputGroupText>
-                  </InputGroupAddon>
-
-                  <InputGroupInput id="quick-edit-price" type="number" min="0.01" step="0.01" inputmode="decimal" class="tabular-nums" v-model="draftPrice" />
-                </InputGroup>
+                <CurrencyCentsInput id="quick-edit-price" placeholder="189,90" :disabled="product.hasVariants" v-model="draftPriceCents" />
               </div>
 
               <div class="space-y-1.5">
                 <Label for="quick-edit-original-price" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                  Preço original (De)
+                  Preço antigo (De)
                 </Label>
 
-                <InputGroup class="h-10">
-                  <InputGroupAddon align="inline-start">
-                    <InputGroupText>R$</InputGroupText>
-                  </InputGroupAddon>
-
-                  <InputGroupInput id="quick-edit-original-price" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Opcional" class="tabular-nums" v-model="draftOriginalPrice" />
-
-                  <InputGroupAddon align="inline-end" v-if="draftOriginalPrice.trim().length > 0">
-                    <InputGroupButton aria-label="Remover preço promocional" @click="draftOriginalPrice = ''">
-                      <X class="size-3.5" aria-hidden="true" />
-                    </InputGroupButton>
-                  </InputGroupAddon>
-                </InputGroup>
+                <CurrencyCentsInput id="quick-edit-original-price" placeholder="Opcional" :clearable="true" :disabled="product.hasVariants" :invalid="originalPriceError" v-model="draftOriginalPriceCents" />
               </div>
 
               <div class="space-y-1.5">
                 <Label for="quick-edit-stock" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                  Estoque
+                  {{ product.hasVariants ? 'Estoque total' : 'Estoque' }}
                 </Label>
 
                 <InputGroup class="h-10">
-                  <InputGroupInput id="quick-edit-stock" type="number" min="0" step="1" inputmode="numeric" class="tabular-nums" v-model="draftStock" />
+                  <InputGroupInput id="quick-edit-stock" type="number" min="0" step="1" inputmode="numeric" class="tabular-nums" :disabled="product.hasVariants" v-model="draftStock" />
 
                   <InputGroupAddon align="inline-end">
                     <InputGroupText>un.</InputGroupText>
@@ -165,14 +148,18 @@
               </div>
             </div>
 
+            <p class="text-xs text-muted-foreground" v-if="product.hasVariants">
+              Para editar SKUs, preços individuais e estoque de cada variação, abra a <strong class="font-semibold text-foreground">Edição completa</strong>.
+            </p>
+
             <p class="text-xs font-medium text-amber-800" v-if="originalPriceError">
-              O preço original deve ser maior que o preço de venda para exibir promoção.
+              O preço antigo deve ser maior que o preço de venda para exibir promoção.
             </p>
 
             <div class="flex flex-wrap items-center justify-between gap-2 border-t border-gold-light/20 pt-2.5 text-xs">
               <span class="text-muted-foreground">
                 Estimativa à vista no PIX (5%):
-                <strong class="font-semibold text-gold-dark tabular-nums">{{ isPriceValid ? formatCurrency( getPixPrice( parsedPrice ) ) : '—' }}</strong>
+                <strong class="font-semibold text-gold-dark tabular-nums">{{ isPriceValid && draftPriceCents !== null ? formatCurrencyCents( getPixPriceCents( draftPriceCents ) ) : '—' }}</strong>
               </span>
 
               <Badge variant="outline" class="rounded-full px-2 py-0.5 text-[11px] font-medium" :class="liveStockMeta.badgeClass">
@@ -189,9 +176,9 @@
               <dd class="font-mono text-foreground truncate">{{ product.slug }}</dd>
             </div>
 
-            <div class="flex items-center justify-between gap-3" v-if="product.variationSummary">
+            <div class="flex items-center justify-between gap-3" v-if="product.hasVariants">
               <dt class="text-muted-foreground shrink-0">Variações</dt>
-              <dd class="font-medium text-foreground truncate">{{ product.variationSummary }}</dd>
+              <dd class="font-medium text-foreground truncate">{{ variationSummaryLabel }}</dd>
             </div>
 
             <div class="flex items-center justify-between gap-3">
@@ -239,17 +226,18 @@
 <script setup lang="ts">
   import type { AcceptableValue } from 'reka-ui';
   import { computed, ref, watch } from 'vue';
-  import { Copy, Pencil, Tag, X } from '@lucide/vue';
+  import { Copy, Pencil, Tag } from '@lucide/vue';
   import { RouterLink } from 'vue-router';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
   import { Input } from '@sagrada-familia/ui/input';
   import { Label } from '@sagrada-familia/ui/label';
   import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@sagrada-familia/ui/select';
-  import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
+  import CurrencyCentsInput from '@/components/common/CurrencyCentsInput.vue';
+  import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
   import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@sagrada-familia/ui/sheet';
   import type { QuickEditProductPayload } from '@/composables/useProductsTable';
-  import { adminCategories, formatCurrency, formatDateTime, getCategoryBySlug, getDiscountPercentage, getPixPrice, getProductStatusMeta, getStockStatusMeta, PRODUCT_STATUS_META, type AdminProduct, type ProductStatus } from '@/data/products';
+  import { adminCategories, formatCurrencyCents, formatDateTime, getCategoryBySlug, getCoverImageUrl, getDiscountPercentageCents, getEffectiveProductStock, getPixPriceCents, getPrimaryCategoryLabels, getProductStatusMeta, getStockStatusMeta, PRODUCT_STATUS_META, type AdminProduct, type ProductStatus } from '@/data/products';
 
   const props = defineProps<{
     open: boolean;
@@ -266,8 +254,8 @@
   const draftSku = ref<string>( '' );
   const draftCategorySlug = ref<string>( '' );
   const draftSubCategorySlug = ref<string>( '' );
-  const draftPrice = ref<string>( '' );
-  const draftOriginalPrice = ref<string>( '' );
+  const draftPriceCents = ref<number | null>( null );
+  const draftOriginalPriceCents = ref<number | null>( null );
   const draftStock = ref<string>( '' );
   const draftStatus = ref<ProductStatus>( 'active' );
 
@@ -276,13 +264,15 @@
       return;
     }
 
+    const primaryLabels = getPrimaryCategoryLabels( product );
+
     draftName.value = product.name;
-    draftSku.value = product.sku;
-    draftCategorySlug.value = product.categorySlug;
-    draftSubCategorySlug.value = product.subCategorySlug;
-    draftPrice.value = String( product.price );
-    draftOriginalPrice.value = product.originalPrice !== undefined ? String( product.originalPrice ) : '';
-    draftStock.value = String( product.stock );
+    draftSku.value = product.sku ?? '';
+    draftCategorySlug.value = primaryLabels.categorySlug;
+    draftSubCategorySlug.value = primaryLabels.subCategorySlug;
+    draftPriceCents.value = product.priceCents;
+    draftOriginalPriceCents.value = product.compareAtPriceCents ?? null;
+    draftStock.value = String( getEffectiveProductStock( product ) );
     draftStatus.value = product.status;
   };
 
@@ -311,37 +301,39 @@
     draftSubCategorySlug.value = getCategoryBySlug( value )?.subCategories[ 0 ]?.slug ?? '';
   };
 
-  const parsedPrice = computed( () => Number( draftPrice.value ) );
-  const hasOriginalPrice = computed( () => draftOriginalPrice.value.trim().length > 0 );
-  const parsedOriginalPrice = computed( () => Number( draftOriginalPrice.value ) );
   const parsedStock = computed( () => Number( draftStock.value ) );
 
   const isPriceValid = computed( () => {
-    return draftPrice.value.trim().length > 0 && Number.isFinite( parsedPrice.value ) && parsedPrice.value > 0;
-  } );
-
-  const originalPriceError = computed( () => {
-    if ( !hasOriginalPrice.value ) {
-      return false;
-    }
-
-    if ( !Number.isFinite( parsedOriginalPrice.value ) ) {
+    if ( props.product?.hasVariants ) {
       return true;
     }
 
-    return isPriceValid.value && parsedOriginalPrice.value <= parsedPrice.value;
+    return draftPriceCents.value !== null && draftPriceCents.value > 0;
+  } );
+
+  const originalPriceError = computed( () => {
+    if ( props.product?.hasVariants || draftOriginalPriceCents.value === null || draftPriceCents.value === null || draftPriceCents.value <= 0 ) {
+      return false;
+    }
+
+    return draftOriginalPriceCents.value <= draftPriceCents.value;
   } );
 
   const isStockValid = computed( () => {
+    if ( props.product?.hasVariants ) {
+      return true;
+    }
+
     return draftStock.value.trim().length > 0 && Number.isFinite( parsedStock.value ) && parsedStock.value >= 0;
   } );
 
   const isValid = computed( () => {
+    const skuValid = props.product?.hasVariants ? true : draftSku.value.trim().length > 0;
+
     return (
       draftName.value.trim().length > 0
-      && draftSku.value.trim().length > 0
+      && skuValid
       && draftCategorySlug.value.length > 0
-      && draftSubCategorySlug.value.length > 0
       && isPriceValid.value
       && isStockValid.value
       && !originalPriceError.value
@@ -349,16 +341,25 @@
   } );
 
   const draftDiscountPercentage = computed( () => {
-    if ( !isPriceValid.value || !hasOriginalPrice.value || !Number.isFinite( parsedOriginalPrice.value ) ) {
+    if ( !draftPriceCents.value || draftPriceCents.value <= 0 || draftOriginalPriceCents.value === null ) {
       return null;
     }
 
-    return getDiscountPercentage( parsedPrice.value, parsedOriginalPrice.value );
+    return getDiscountPercentageCents( draftPriceCents.value, draftOriginalPriceCents.value );
   } );
 
   const liveStockMeta = computed( () => {
     const stockValue = isStockValid.value ? Math.round( parsedStock.value ) : 0;
     return getStockStatusMeta( stockValue );
+  } );
+
+  const variationSummaryLabel = computed( () => {
+    const product = props.product;
+    if ( !product || !product.hasVariants ) {
+      return '';
+    }
+
+    return product.variants.map( ( variant ) => variant.optionSummary ).join( ', ' );
   } );
 
   const isDirty = computed( () => {
@@ -367,19 +368,21 @@
       return false;
     }
 
-    const currentOriginalPrice = product.originalPrice ?? null;
-    const nextOriginalPrice = hasOriginalPrice.value && Number.isFinite( parsedOriginalPrice.value )
-      ? +parsedOriginalPrice.value.toFixed( 2 )
-      : null;
+    const primaryLabels = getPrimaryCategoryLabels( product );
+    const skuChanged = !product.hasVariants && draftSku.value.trim() !== ( product.sku ?? '' );
+    const priceChanged = !product.hasVariants && (
+      draftPriceCents.value !== product.priceCents
+      || draftOriginalPriceCents.value !== ( product.compareAtPriceCents ?? null )
+    );
+    const stockChanged = !product.hasVariants && Math.round( parsedStock.value ) !== product.stock;
 
     return (
       draftName.value.trim() !== product.name
-      || draftSku.value.trim() !== product.sku
-      || draftCategorySlug.value !== product.categorySlug
-      || draftSubCategorySlug.value !== product.subCategorySlug
-      || +parsedPrice.value.toFixed( 2 ) !== product.price
-      || nextOriginalPrice !== currentOriginalPrice
-      || Math.round( parsedStock.value ) !== product.stock
+      || skuChanged
+      || draftCategorySlug.value !== primaryLabels.categorySlug
+      || draftSubCategorySlug.value !== primaryLabels.subCategorySlug
+      || priceChanged
+      || stockChanged
       || draftStatus.value !== product.status
     );
   } );
@@ -391,12 +394,12 @@
 
     emit( 'save', props.product.id, {
       name: draftName.value.trim(),
-      sku: draftSku.value.trim(),
+      sku: props.product.hasVariants ? undefined : draftSku.value.trim(),
       categorySlug: draftCategorySlug.value,
       subCategorySlug: draftSubCategorySlug.value,
-      price: parsedPrice.value,
-      originalPrice: hasOriginalPrice.value ? parsedOriginalPrice.value : undefined,
-      stock: Math.round( parsedStock.value ),
+      priceCents: props.product.hasVariants ? props.product.priceCents : ( draftPriceCents.value ?? 0 ),
+      compareAtPriceCents: props.product.hasVariants ? props.product.compareAtPriceCents : ( draftOriginalPriceCents.value ?? undefined ),
+      stock: props.product.hasVariants ? getEffectiveProductStock( props.product ) : Math.round( parsedStock.value ),
       status: draftStatus.value
     } );
   };

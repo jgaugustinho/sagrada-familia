@@ -3,8 +3,8 @@ import DashboardLayout from '@/layouts/DashboardLayout.vue';
 import DashboardOverviewView from '@/views/DashboardOverviewView.vue';
 import LoginView from '@/views/LoginView.vue';
 import ModulePlaceholderView from '@/views/ModulePlaceholderView.vue';
-import ProductFormPlaceholderView from '@/views/ProductFormPlaceholderView.vue';
-import ProductsView from '@/views/ProductsView.vue';
+import ProductEditorView from '@/views/ProductEditorView.vue';
+import ProductListView from '@/views/ProductListView.vue';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -46,13 +46,13 @@ const router = createRouter( {
         {
           path: 'produtos',
           name: 'products',
-          component: ProductsView,
+          component: ProductListView,
           meta: { title: 'Produtos', section: 'Catálogo' }
         },
         {
           path: 'produtos/novo',
           name: 'product-create',
-          component: ProductFormPlaceholderView,
+          component: ProductEditorView,
           meta: {
             title: 'Novo Produto',
             section: 'Catálogo',
@@ -63,7 +63,7 @@ const router = createRouter( {
         {
           path: 'produtos/:id/editar',
           name: 'product-edit',
-          component: ProductFormPlaceholderView,
+          component: ProductEditorView,
           meta: {
             title: 'Editar Produto',
             section: 'Catálogo',
@@ -77,6 +77,13 @@ const router = createRouter( {
           component: ModulePlaceholderView,
           props: { moduleKey: 'categories' },
           meta: { title: 'Categorias', section: 'Catálogo' }
+        },
+        {
+          path: 'tags',
+          name: 'tags',
+          component: ModulePlaceholderView,
+          props: { moduleKey: 'tags' },
+          meta: { title: 'Tags', section: 'Catálogo' }
         },
         {
           path: 'atributos',

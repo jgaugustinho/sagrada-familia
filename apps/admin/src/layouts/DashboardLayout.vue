@@ -34,8 +34,9 @@
   import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@sagrada-familia/ui/sheet';
   import AdminSidebar from '@/components/layout/AdminSidebar.vue';
   import AdminTopbar from '@/components/layout/AdminTopbar.vue';
+  import { usePersistedState } from '@/composables/usePersistedState';
 
-  const isSidebarCollapsed = ref( false );
+  const isSidebarCollapsed = usePersistedState<boolean>( 'sf_admin_sidebar_collapsed', false );
   const isMobileMenuOpen = ref( false );
 
   const toggleSidebar = () => {

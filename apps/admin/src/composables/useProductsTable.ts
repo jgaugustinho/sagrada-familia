@@ -1,6 +1,9 @@
-import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
-import type { PageSizeOption, TableColumnOption } from '@/components/table/types';
-import { createMockProducts, getCategoryBySlug, getDiscountPercentage, getStockStatus, getSubCategoryBySlug, PRODUCT_STATUS_META, STOCK_STATUS_META, type AdminProduct, type ProductStatus, type StockStatus } from '@/data/products';
+import { computed, onScopeDispose, ref, watch } from 'vue';
+import { PAGE_SIZE_OPTIONS, type PageSizeOption, type TableColumnOption } from '@/components/table/types';
+import { useCatalogStore } from '@/composables/useCatalogStore';
+import { usePersistedState } from '@/composables/usePersistedState';
+import { normalizeSearchText } from '@/data/catalog-taxonomy';
+import { getCategoryBySlug, getDiscountPercentageCents, getEffectivePriceRangeCents, getEffectiveProductStock, getPrimaryCategoryLabels, getProductAllSkus, getStockStatus, getSubCategoryBySlug, PRODUCT_STATUS_META, resolveLowestVariantPricing, STOCK_STATUS_META, type AdminProduct, type ProductCategoryAssignment, type ProductStatus, type StockStatus } from '@/data/products';
 
 export type StatusTabValue = 'all' | ProductStatus;
 export type SortColumn = 'name' | 'price' | 'promotion' | 'stock' | 'status' | 'createdAt' | 'updatedAt';
@@ -29,11 +32,11 @@ export interface ProductsKpiStats {
 
 export interface QuickEditProductPayload {
   name: string;
-  sku: string;
+  sku?: string;
   categorySlug: string;
   subCategorySlug: string;
-  price: number;
-  originalPrice?: number;
+  priceCents: number;
+  compareAtPriceCents?: number;
   stock: number;
   status: ProductStatus;
 }
@@ -82,32 +85,24 @@ export const parseSubCategoryKey = ( key: string ): { categorySlug: string; subC
   };
 };
 
-const normalizeText = ( value: string ): string => {
-  return value
-    .normalize( 'NFD' )
-    .replace( /[\u0300-\u036f]/g, '' )
-    .toLowerCase()
-    .trim();
+const clampCents = ( value: number ): number => {
+  return Math.max( 1, Math.round( value ) );
 };
 
-const roundPrice = ( value: number ): number => {
-  return Math.max( 0.01, +value.toFixed( 2 ) );
-};
-
-export const calculateNextPrice = ( currentPrice: number, mode: BulkPriceMode, value: number ): number => {
+export const calculateNextPriceCents = ( currentPriceCents: number, mode: BulkPriceMode, value: number ): number => {
   const safeValue = Number.isFinite( value ) ? Math.max( 0, value ) : 0;
 
   switch ( mode ) {
     case 'set':
-      return roundPrice( safeValue );
+      return clampCents( safeValue );
     case 'increase-percent':
-      return roundPrice( currentPrice * ( 1 + safeValue / 100 ) );
+      return clampCents( currentPriceCents * ( 1 + safeValue / 100 ) );
     case 'decrease-percent':
-      return roundPrice( currentPrice * ( 1 - safeValue / 100 ) );
+      return clampCents( currentPriceCents * ( 1 - safeValue / 100 ) );
     case 'increase-fixed':
-      return roundPrice( currentPrice + safeValue );
+      return clampCents( currentPriceCents + safeValue );
     case 'decrease-fixed':
-      return roundPrice( currentPrice - safeValue );
+      return clampCents( currentPriceCents - safeValue );
   }
 };
 
@@ -126,27 +121,30 @@ export const calculateNextStock = ( currentStock: number, mode: BulkStockMode, v
   }
 };
 
-export const calculateNextPromotionPrice = (
-  currentPrice: number,
-  originalPrice: number | undefined,
+export const calculateNextPromotionPriceCents = (
+  currentPriceCents: number,
+  compareAtPriceCents: number | undefined,
   mode: BulkPromotionMode,
   discountPercent = 10
-): { price: number; originalPrice?: number } => {
-  const basePrice = originalPrice !== undefined && originalPrice > currentPrice ? originalPrice : currentPrice;
+): { priceCents: number; compareAtPriceCents?: number } => {
+  const baseCents = compareAtPriceCents !== undefined && compareAtPriceCents > currentPriceCents
+    ? compareAtPriceCents
+    : currentPriceCents;
 
   if ( mode === 'remove' ) {
-    return { price: basePrice, originalPrice: undefined };
+    return { priceCents: baseCents, compareAtPriceCents: undefined };
   }
 
   const clampedPercent = Math.min( 90, Math.max( 1, Math.round( discountPercent ) ) );
   return {
-    price: roundPrice( basePrice * ( 1 - clampedPercent / 100 ) ),
-    originalPrice: basePrice
+    priceCents: clampCents( baseCents * ( 1 - clampedPercent / 100 ) ),
+    compareAtPriceCents: baseCents
   };
 };
 
 export const useProductsTable = () => {
-  const products = ref<AdminProduct[]>( createMockProducts() );
+  const store = useCatalogStore();
+  const { products } = store;
 
   // Search & filter state
   const searchQuery = ref<string>( '' );
@@ -191,14 +189,23 @@ export const useProductsTable = () => {
   const sortBy = ref<SortColumn>( 'updatedAt' );
   const sortDirection = ref<SortDirection>( 'desc' );
 
-  // Column visibility state
-  const visibleColumns = reactive<Record<ToggleableColumnKey, boolean>>( {
-    ...DEFAULT_VISIBLE_COLUMNS
-  } );
+  // Column visibility state (persisted in localStorage)
+  const storedColumns = usePersistedState<Partial<Record<ToggleableColumnKey, boolean>>>(
+    'sf_admin_products_visible_columns',
+    { ...DEFAULT_VISIBLE_COLUMNS }
+  );
 
-  // Pagination state
+  const visibleColumns = computed<Record<ToggleableColumnKey, boolean>>( () => ( {
+    ...DEFAULT_VISIBLE_COLUMNS,
+    ...( storedColumns.value && typeof storedColumns.value === 'object' ? storedColumns.value : {} )
+  } ) );
+
+  // Pagination state (page size persisted in localStorage)
   const page = ref<number>( 1 );
-  const pageSize = ref<PageSizeOption>( 10 );
+  const pageSize = usePersistedState<PageSizeOption>( 'sf_admin_products_page_size', 10 );
+  if ( !PAGE_SIZE_OPTIONS.includes( pageSize.value ) ) {
+    pageSize.value = 10;
+  }
 
   // Cross-page selection state
   const selectedIds = ref<Set<string>>( new Set() );
@@ -206,17 +213,23 @@ export const useProductsTable = () => {
   const excludedIds = ref<Set<string>>( new Set() );
 
   const matchesSearch = ( product: AdminProduct, query: string ): boolean => {
-    const normalizedQuery = normalizeText( query );
+    const normalizedQuery = normalizeSearchText( query );
     if ( !normalizedQuery ) {
       return true;
     }
 
+    const categoryLabels = getPrimaryCategoryLabels( product ).allCategoryLabels;
+    const tagNames = product.tagIds
+      .map( ( tagId ) => store.getTagById( tagId )?.name ?? '' )
+      .filter( Boolean );
+
     const haystack = [
       product.name,
-      product.sku,
-      product.categoryLabel,
-      product.subCategoryLabel
-    ].map( normalizeText ).join( ' ' );
+      product.slug,
+      ...getProductAllSkus( product ),
+      ...categoryLabels,
+      ...tagNames
+    ].map( normalizeSearchText ).join( ' ' );
 
     return haystack.includes( normalizedQuery );
   };
@@ -226,15 +239,19 @@ export const useProductsTable = () => {
       return true;
     }
 
-    const subKey = makeSubCategoryKey( product.categorySlug, product.subCategorySlug );
-    if ( selectedSubCategories.value.includes( subKey ) ) {
-      return true;
-    }
+    for ( const assignment of product.categories ) {
+      for ( const subSlug of assignment.subCategorySlugs ) {
+        const subKey = makeSubCategoryKey( assignment.categorySlug, subSlug );
+        if ( selectedSubCategories.value.includes( subKey ) ) {
+          return true;
+        }
+      }
 
-    const categoryPrefix = `${ product.categorySlug }:`;
-    const hasSubFiltersForCategory = selectedSubCategories.value.some( ( key ) => key.startsWith( categoryPrefix ) );
-    if ( selectedCategories.value.includes( product.categorySlug ) && !hasSubFiltersForCategory ) {
-      return true;
+      const categoryPrefix = `${ assignment.categorySlug }:`;
+      const hasSubFiltersForCategory = selectedSubCategories.value.some( ( key ) => key.startsWith( categoryPrefix ) );
+      if ( selectedCategories.value.includes( assignment.categorySlug ) && !hasSubFiltersForCategory ) {
+        return true;
+      }
     }
 
     return false;
@@ -245,11 +262,11 @@ export const useProductsTable = () => {
       return true;
     }
 
-    return selectedStockStatuses.value.includes( getStockStatus( product.stock ) );
+    return selectedStockStatuses.value.includes( getStockStatus( getEffectiveProductStock( product ) ) );
   };
 
   const matchesPromotion = ( product: AdminProduct ): boolean => {
-    return !onlyOnSale.value || getDiscountPercentage( product.price, product.originalPrice ) !== null;
+    return !onlyOnSale.value || getDiscountPercentageCents( product.priceCents, product.compareAtPriceCents ) !== null;
   };
 
   const baseFilteredProducts = computed<AdminProduct[]>( () => {
@@ -294,15 +311,18 @@ export const useProductsTable = () => {
       switch ( sortBy.value ) {
         case 'name':
           return a.name.localeCompare( b.name, 'pt-BR' ) * direction;
-        case 'price':
-          return ( a.price - b.price ) * direction;
+        case 'price': {
+          const priceA = getEffectivePriceRangeCents( a ).minCents;
+          const priceB = getEffectivePriceRangeCents( b ).minCents;
+          return ( priceA - priceB ) * direction;
+        }
         case 'promotion': {
-          const discountA = getDiscountPercentage( a.price, a.originalPrice ) ?? -1;
-          const discountB = getDiscountPercentage( b.price, b.originalPrice ) ?? -1;
+          const discountA = getDiscountPercentageCents( a.priceCents, a.compareAtPriceCents ) ?? -1;
+          const discountB = getDiscountPercentageCents( b.priceCents, b.compareAtPriceCents ) ?? -1;
           return ( discountA - discountB ) * direction;
         }
         case 'stock':
-          return ( a.stock - b.stock ) * direction;
+          return ( getEffectiveProductStock( a ) - getEffectiveProductStock( b ) ) * direction;
         case 'status': {
           const diff = ( STATUS_SORT_ORDER[ a.status ] - STATUS_SORT_ORDER[ b.status ] ) * direction;
           return diff !== 0 ? diff : a.name.localeCompare( b.name, 'pt-BR' );
@@ -357,13 +377,13 @@ export const useProductsTable = () => {
         activeCount += 1;
       }
 
-      const discount = getDiscountPercentage( product.price, product.originalPrice );
+      const discount = getDiscountPercentageCents( product.priceCents, product.compareAtPriceCents );
       if ( discount !== null ) {
         onSale += 1;
         discountSum += discount;
       }
 
-      const stockStatus = getStockStatus( product.stock );
+      const stockStatus = getStockStatus( getEffectiveProductStock( product ) );
       if ( stockStatus === 'low_stock' ) {
         lowStock += 1;
       } else if ( stockStatus === 'out_of_stock' ) {
@@ -418,7 +438,7 @@ export const useProductsTable = () => {
     return COLUMN_DEFINITIONS.map( ( col ) => ( {
       key: col.key,
       label: col.label,
-      visible: visibleColumns[ col.key ],
+      visible: visibleColumns.value[ col.key ],
       defaultVisible: DEFAULT_VISIBLE_COLUMNS[ col.key ]
     } ) );
   } );
@@ -665,13 +685,14 @@ export const useProductsTable = () => {
   };
 
   const toggleColumnVisibility = ( key: ToggleableColumnKey ) => {
-    visibleColumns[ key ] = !visibleColumns[ key ];
+    storedColumns.value = {
+      ...visibleColumns.value,
+      [ key ]: !visibleColumns.value[ key ]
+    };
   };
 
   const resetVisibleColumns = () => {
-    for ( const col of COLUMN_DEFINITIONS ) {
-      visibleColumns[ col.key ] = DEFAULT_VISIBLE_COLUMNS[ col.key ];
-    }
+    storedColumns.value = { ...DEFAULT_VISIBLE_COLUMNS };
   };
 
   // Keep page & selection synchronized when filters or deletions happen
@@ -702,85 +723,57 @@ export const useProductsTable = () => {
 
   // Row mutations
   const duplicateProduct = ( id: string ): AdminProduct | null => {
-    const source = products.value.find( ( item ) => item.id === id );
-    if ( !source ) {
-      return null;
-    }
-
-    const nowIso = new Date().toISOString();
-    const suffix = String( Date.now() ).slice( -4 );
-    const copy: AdminProduct = {
-      ...source,
-      id: `${ source.id }-copy-${ suffix }`,
-      sku: `${ source.sku }-COPIA`,
-      name: `${ source.name } (Cópia)`,
-      slug: `${ source.slug }-copia-${ suffix }`,
-      status: 'draft',
-      createdAt: nowIso,
-      updatedAt: nowIso
-    };
-
-    products.value = [ copy, ...products.value ];
-    return copy;
+    return store.duplicateProductById( id );
   };
 
   const updateProductStatus = ( id: string, status: ProductStatus ): AdminProduct | null => {
-    const target = products.value.find( ( item ) => item.id === id );
-    if ( !target ) {
-      return null;
-    }
-
-    const nowIso = new Date().toISOString();
-    products.value = products.value.map( ( item ) => (
-      item.id === id ? { ...item, status, updatedAt: nowIso } : item
-    ) );
-
-    return { ...target, status, updatedAt: nowIso };
+    return store.patchProduct( id, ( item, nowIso ) => ( {
+      ...item,
+      status,
+      updatedAt: nowIso
+    } ) );
   };
 
   const quickUpdateProduct = ( id: string, payload: QuickEditProductPayload ): AdminProduct | null => {
-    const target = products.value.find( ( item ) => item.id === id );
+    const target = store.getProductById( id );
     if ( !target ) {
       return null;
     }
 
-    const category = getCategoryBySlug( payload.categorySlug );
-    const subCategory = getSubCategoryBySlug( payload.categorySlug, payload.subCategorySlug );
-    const nextPrice = roundPrice( payload.price );
-    const nextOriginalPrice = payload.originalPrice !== undefined && payload.originalPrice > nextPrice
-      ? roundPrice( payload.originalPrice )
+    const nextPriceCents = clampCents( payload.priceCents );
+    const nextCompareAtPriceCents = payload.compareAtPriceCents !== undefined && payload.compareAtPriceCents > nextPriceCents
+      ? clampCents( payload.compareAtPriceCents )
       : undefined;
-    const nowIso = new Date().toISOString();
 
-    const updated: AdminProduct = {
-      ...target,
-      name: payload.name.trim() || target.name,
-      sku: payload.sku.trim() || target.sku,
-      categorySlug: category?.slug ?? target.categorySlug,
-      categoryLabel: category?.label ?? target.categoryLabel,
-      subCategorySlug: subCategory?.slug ?? target.subCategorySlug,
-      subCategoryLabel: subCategory?.label ?? target.subCategoryLabel,
-      price: nextPrice,
-      originalPrice: nextOriginalPrice,
-      stock: Math.max( 0, Math.round( payload.stock ) ),
-      status: payload.status,
-      updatedAt: nowIso
+    const remainingSecondaryCategories = target.categories
+      .filter( ( cat ) => !cat.isPrimary && cat.categorySlug !== payload.categorySlug )
+      .map( ( cat ) => ( { ...cat, isPrimary: false, primarySubCategorySlug: undefined, subCategorySlugs: [ ...cat.subCategorySlugs ] } ) );
+
+    const nextPrimaryCategory: ProductCategoryAssignment = {
+      categorySlug: payload.categorySlug,
+      subCategorySlugs: payload.subCategorySlug ? [ payload.subCategorySlug ] : [],
+      isPrimary: true,
+      primarySubCategorySlug: payload.subCategorySlug || undefined
     };
 
-    products.value = products.value.map( ( item ) => (
-      item.id === id ? updated : item
-    ) );
-
-    return updated;
+    return store.patchProduct( id, ( item, nowIso ) => ( {
+      ...item,
+      name: payload.name.trim() || item.name,
+      sku: item.hasVariants ? undefined : ( payload.sku?.trim() || item.sku ),
+      categories: [ nextPrimaryCategory, ...remainingSecondaryCategories ],
+      priceCents: item.hasVariants ? item.priceCents : nextPriceCents,
+      compareAtPriceCents: item.hasVariants ? item.compareAtPriceCents : nextCompareAtPriceCents,
+      stock: item.hasVariants ? getEffectiveProductStock( item ) : Math.max( 0, Math.round( payload.stock ) ),
+      status: payload.status,
+      updatedAt: nowIso
+    } ) );
   };
 
   const deleteProduct = ( id: string ): AdminProduct | null => {
-    const target = products.value.find( ( item ) => item.id === id );
-    if ( !target ) {
+    const removed = store.deleteProduct( id );
+    if ( !removed ) {
       return null;
     }
-
-    products.value = products.value.filter( ( item ) => item.id !== id );
 
     if ( selectedIds.value.has( id ) ) {
       const next = new Set( selectedIds.value );
@@ -794,7 +787,7 @@ export const useProductsTable = () => {
       excludedIds.value = next;
     }
 
-    return target;
+    return removed;
   };
 
   // Bulk mutations
@@ -827,15 +820,40 @@ export const useProductsTable = () => {
 
   const bulkUpdatePrice = ( mode: BulkPriceMode, value: number ): number => {
     return mutateSelectedProducts( ( item, nowIso ) => {
-      const nextPrice = calculateNextPrice( item.price, mode, value );
-      const nextOriginalPrice = item.originalPrice !== undefined && item.originalPrice > nextPrice
-        ? item.originalPrice
-        : undefined;
+      if ( !item.hasVariants ) {
+        const nextPriceCents = calculateNextPriceCents( item.priceCents, mode, value );
+        const nextCompareAtPriceCents = item.compareAtPriceCents !== undefined && item.compareAtPriceCents > nextPriceCents
+          ? item.compareAtPriceCents
+          : undefined;
+
+        return {
+          ...item,
+          priceCents: nextPriceCents,
+          compareAtPriceCents: nextCompareAtPriceCents,
+          updatedAt: nowIso
+        };
+      }
+
+      const nextVariants = item.variants.map( ( variant ) => {
+        const nextPriceCents = calculateNextPriceCents( variant.priceCentsOverride ?? item.priceCents, mode, value );
+        const nextCompareAt = variant.compareAtPriceCentsOverride != null && variant.compareAtPriceCentsOverride > nextPriceCents
+          ? variant.compareAtPriceCentsOverride
+          : null;
+
+        return {
+          ...variant,
+          priceCentsOverride: nextPriceCents,
+          compareAtPriceCentsOverride: nextCompareAt
+        };
+      } );
+
+      const { priceCents, compareAtPriceCents } = resolveLowestVariantPricing( nextVariants );
 
       return {
         ...item,
-        price: nextPrice,
-        originalPrice: nextOriginalPrice,
+        variants: nextVariants,
+        priceCents,
+        compareAtPriceCents,
         updatedAt: nowIso
       };
     } );
@@ -843,39 +861,99 @@ export const useProductsTable = () => {
 
   const bulkUpdatePromotion = ( mode: BulkPromotionMode, discountPercent = 10 ): number => {
     return mutateSelectedProducts( ( item, nowIso ) => {
-      const { price, originalPrice } = calculateNextPromotionPrice( item.price, item.originalPrice, mode, discountPercent );
+      if ( !item.hasVariants ) {
+        const { priceCents, compareAtPriceCents } = calculateNextPromotionPriceCents(
+          item.priceCents,
+          item.compareAtPriceCents,
+          mode,
+          discountPercent
+        );
+
+        return {
+          ...item,
+          priceCents,
+          compareAtPriceCents,
+          updatedAt: nowIso
+        };
+      }
+
+      const nextVariants = item.variants.map( ( variant ) => {
+        const { priceCents, compareAtPriceCents } = calculateNextPromotionPriceCents(
+          variant.priceCentsOverride ?? item.priceCents,
+          variant.compareAtPriceCentsOverride ?? undefined,
+          mode,
+          discountPercent
+        );
+
+        return {
+          ...variant,
+          priceCentsOverride: priceCents,
+          compareAtPriceCentsOverride: compareAtPriceCents ?? null
+        };
+      } );
+
+      const { priceCents, compareAtPriceCents } = resolveLowestVariantPricing( nextVariants );
+
       return {
         ...item,
-        price,
-        originalPrice,
+        variants: nextVariants,
+        priceCents,
+        compareAtPriceCents,
         updatedAt: nowIso
       };
     } );
   };
 
   const bulkUpdateStock = ( mode: BulkStockMode, value = 0 ): number => {
-    return mutateSelectedProducts( ( item, nowIso ) => ( {
-      ...item,
-      stock: calculateNextStock( item.stock, mode, value ),
-      updatedAt: nowIso
-    } ) );
+    return mutateSelectedProducts( ( item, nowIso ) => {
+      if ( !item.hasVariants ) {
+        return {
+          ...item,
+          stock: calculateNextStock( item.stock, mode, value ),
+          updatedAt: nowIso
+        };
+      }
+
+      const nextVariants = item.variants.map( ( variant ) => ( {
+        ...variant,
+        stock: calculateNextStock( variant.stock, mode, value )
+      } ) );
+
+      return {
+        ...item,
+        variants: nextVariants,
+        stock: getEffectiveProductStock( { hasVariants: true, variants: nextVariants, stock: 0 } ),
+        updatedAt: nowIso
+      };
+    } );
   };
 
   const bulkUpdateCategory = ( categorySlug: string, subCategorySlug: string ): number => {
     const category = getCategoryBySlug( categorySlug );
-    const subCategory = getSubCategoryBySlug( categorySlug, subCategorySlug );
-    if ( !category || !subCategory ) {
+    if ( !category ) {
       return 0;
     }
 
-    return mutateSelectedProducts( ( item, nowIso ) => ( {
-      ...item,
-      categorySlug: category.slug,
-      categoryLabel: category.label,
-      subCategorySlug: subCategory.slug,
-      subCategoryLabel: subCategory.label,
-      updatedAt: nowIso
-    } ) );
+    const subCategory = subCategorySlug ? getSubCategoryBySlug( categorySlug, subCategorySlug ) : undefined;
+
+    return mutateSelectedProducts( ( item, nowIso ) => {
+      const remainingSecondary = item.categories
+        .filter( ( cat ) => !cat.isPrimary && cat.categorySlug !== category.slug )
+        .map( ( cat ) => ( { ...cat, isPrimary: false, primarySubCategorySlug: undefined, subCategorySlugs: [ ...cat.subCategorySlugs ] } ) );
+
+      const primaryAssignment: ProductCategoryAssignment = {
+        categorySlug: category.slug,
+        subCategorySlugs: subCategory ? [ subCategory.slug ] : [],
+        isPrimary: true,
+        primarySubCategorySlug: subCategory ? subCategory.slug : undefined
+      };
+
+      return {
+        ...item,
+        categories: [ primaryAssignment, ...remainingSecondary ],
+        updatedAt: nowIso
+      };
+    } );
   };
 
   const bulkDelete = (): number => {
@@ -884,9 +962,9 @@ export const useProductsTable = () => {
       return 0;
     }
 
-    products.value = products.value.filter( ( item ) => !targetIds.has( item.id ) );
+    const removedCount = store.deleteProductsByIds( targetIds );
     clearSelection();
-    return targetIds.size;
+    return removedCount;
   };
 
   return { products, searchQuery, isSearchPending, statusTab, selectedCategories, selectedSubCategories, selectedStockStatuses, onlyOnSale, statusCounts, kpiStats, activeKpiKey, activeFilterChips, hasActiveFilters, sortBy, sortDirection, visibleColumns, columnOptions, page, pageSize, totalFiltered, paginatedProducts, pageRangeStart, pageRangeEnd, selectedProducts, selectedCount, selectAllMatching, pageSelectionState, showSelectAllBanner, isRowSelected, toggleRow, toggleCurrentPage, selectAllFiltered, clearSelection, toggleCategory, toggleSubCategory, toggleStockStatus, toggleKpiFilter, clearAllFilters, toggleSort, toggleColumnVisibility, resetVisibleColumns, duplicateProduct, updateProductStatus, quickUpdateProduct, deleteProduct, bulkUpdateStatus, bulkUpdatePrice, bulkUpdatePromotion, bulkUpdateStock, bulkUpdateCategory, bulkDelete };

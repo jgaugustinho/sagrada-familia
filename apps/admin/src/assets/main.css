@@ -15,4 +15,10 @@
     -webkit-appearance: none;
     appearance: none;
   }
+
+  /* Prevent Reka UI Popper wrappers from flashing for 1 frame before Floating UI resolves coordinates and trigger width */
+  [data-reka-popper-content-wrapper][style*='-200%'], [data-reka-popper-content-wrapper]:has(> [data-slot='popover-content'][style*='animation: none']) {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
 }

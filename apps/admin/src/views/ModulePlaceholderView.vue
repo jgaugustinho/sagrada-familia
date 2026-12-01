@@ -61,7 +61,7 @@
 <script setup lang="ts">
   import type { Component } from 'vue';
   import { computed } from 'vue';
-  import { ArrowLeft, BarChart3, CheckCircle2, FolderTree, Settings, ShoppingBag, SlidersHorizontal, TicketPercent, Users } from '@lucide/vue';
+  import { ArrowLeft, BarChart3, CheckCircle2, FolderTree, Settings, ShoppingBag, SlidersHorizontal, Tags, TicketPercent, Users } from '@lucide/vue';
   import { RouterLink } from 'vue-router';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
@@ -76,7 +76,7 @@
 
   const config = computed( () => modulePlaceholders[ props.moduleKey ] );
 
-  type AdminModuleKey = 'categories' | 'attributes' | 'orders' | 'clients' | 'coupons' | 'reports' | 'settings';
+  type AdminModuleKey = 'categories' | 'tags' | 'attributes' | 'orders' | 'clients' | 'coupons' | 'reports' | 'settings';
 
   interface ModulePlaceholderConfig {
     key: AdminModuleKey;
@@ -106,6 +106,22 @@
         'Definição de ordem de exibição no menu e na vitrine',
         'Associação de banners, descrições e textos de cabeçalho',
         'Vinculação direta de grupos de atributos por categoria'
+      ]
+    },
+    tags: {
+      key: 'tags',
+      section: 'Catálogo',
+      eyebrow: 'CURADORIA & SAZONALIDADE',
+      title: 'Tags',
+      subtitle: 'Devoções, datas litúrgicas, sazonalidade e coleções especiais para organizar e destacar peças.',
+      icon: Tags,
+      statusLabel: 'Em desenvolvimento',
+      summary: 'Central para gerenciar tags como Natal, Páscoa, Sagrada Família e devoções específicas, integradas ao autocomplete e à criação rápida no cadastro de produtos.',
+      plannedFeatures: [
+        'Cadastro, renomeação e exclusão de tags por grupo (Devoções, Sazonalidade, Coleções)',
+        'Contagem de produtos vinculados a cada tag e filtros rápidos',
+        'Sincronização automática com o autocomplete e criação inline do formulário de produtos',
+        'Regras futuras para vitrines temáticas e campanhas litúrgicas'
       ]
     },
     attributes: {

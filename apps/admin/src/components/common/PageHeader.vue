@@ -11,7 +11,11 @@
         {{ title }}
       </h1>
 
-      <p class="text-sm text-muted-foreground leading-relaxed max-w-2xl" v-if="subtitle">
+      <div v-if="$slots.subtitle">
+        <slot name="subtitle" />
+      </div>
+
+      <p class="text-sm text-muted-foreground leading-relaxed max-w-2xl" v-else-if="subtitle">
         {{ subtitle }}
       </p>
     </div>
