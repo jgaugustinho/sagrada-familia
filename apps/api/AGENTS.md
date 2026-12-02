@@ -1,0 +1,12 @@
+# AGENTS.md — API (NestJS)
+
+This app uses a modern ESM-only version of NestJS. Documentation index: https://docs.nestjs.com/llms.txt
+
+Official NestJS agent skills live in the monorepo root (`.agents/skills`) and can be updated with `npx @nestjs/skills add --agent agents`.
+
+## Critical Conventions
+
+- **ESM Only:** Relative imports in TypeScript files MUST end in `.js` (e.g., `./app.service.js`). `__dirname` does not exist; use `import.meta.dirname`.
+- **Port & Env:** The API runs on port `4000` (configured via `API_PORT` in the root `.env`).
+- **Validation:** Supports Standard Schema (`StandardSchemaValidationPipe` with Zod/Valibot) or `class-validator` via global `ValidationPipe`.
+- **First-Party Packages:** Prefer official NestJS packages when needed (`@nestjs/config`, `@nestjs/authentication`, `@nestjs/authorization`, `@nestjs/throttler`, `@nestjs/storage`, `@nestjs/event-emitter`, `@nestjs/schedule`).
