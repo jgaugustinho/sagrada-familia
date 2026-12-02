@@ -64,7 +64,7 @@
               <Checkbox class="cursor-pointer" :id="`form-cat-${ category.slug }`" :model-value="isCategorySelected( category.slug )" @update:model-value="toggleCategory( category.slug )" />
 
               <span class="truncate text-xs sm:text-sm" :class="isCategorySelected( category.slug ) ? 'font-semibold text-foreground' : 'text-foreground/85'">
-                {{ category.label }}
+                {{ category.name }}
               </span>
             </label>
 
@@ -75,7 +75,7 @@
                 <span>{{ isPrimaryParentCategory( category.slug ) ? 'Principal' : 'Tornar principal' }}</span>
               </button>
 
-              <button type="button" class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-surface hover:text-gold-dark transition-colors cursor-pointer" v-if="category.subCategories.length > 0" :aria-expanded="isCategoryExpanded( category.slug )" :aria-label="`Alternar subcategorias de ${ category.label }`" @click="toggleExpand( category.slug )">
+              <button type="button" class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-surface hover:text-gold-dark transition-colors cursor-pointer" v-if="category.subCategories.length > 0" :aria-expanded="isCategoryExpanded( category.slug )" :aria-label="`Alternar subcategorias de ${ category.name }`" @click="toggleExpand( category.slug )">
                 <span class="rounded-full bg-primary/15 px-1.5 py-0 text-[10px] font-semibold text-gold-dark tabular-nums" v-if="getSelectedSubCount( category.slug ) > 0">{{ getSelectedSubCount( category.slug ) }}</span>
                 <span class="tabular-nums" v-else>{{ category.subCategories.length }}</span>
                 <ChevronRight class="size-3.5 transition-transform duration-150 motion-reduce:transition-none" aria-hidden="true" :class="isCategoryExpanded( category.slug ) ? 'rotate-90 text-gold-dark' : ''" />
@@ -90,7 +90,7 @@
                   <Checkbox class="cursor-pointer" :id="`form-sub-${ category.slug }-${ sub.slug }`" :model-value="isSubCategorySelected( category.slug, sub.slug )" @update:model-value="toggleSubCategory( category.slug, sub.slug )" />
 
                   <span class="truncate" :class="isSubCategorySelected( category.slug, sub.slug ) ? 'font-semibold text-gold-dark' : 'text-muted-foreground'">
-                    {{ sub.label }}
+                    {{ sub.name }}
                   </span>
                 </label>
 
@@ -118,8 +118,10 @@
   import { Card, CardContent, CardHeader, CardTitle } from '@sagrada-familia/ui/card';
   import { Checkbox } from '@sagrada-familia/ui/checkbox';
   import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
+  import { useCatalogStore } from '@/composables/useCatalogStore';
   import { normalizeSearchText } from '@/data/catalog-taxonomy';
-  import { adminCategories, getCategoryBySlug, getPrimaryCategoryLabels, type AdminCategoryOption, type AdminSubCategoryOption, type ProductCategoryAssignment } from '@/data/products';
+  import type { AdminCategory, AdminSubCategory } from '@/data/categories';
+  import { getPrimaryCategoryLabels, type ProductCategoryAssignment } from '@/data/products';
 
   const props = defineProps<{
     categories: ProductCategoryAssignment[];
@@ -129,6 +131,8 @@
   const emit = defineEmits<{
     'update:categories': [ categories: ProductCategoryAssignment[] ];
   }>();
+
+  const { categories: storeCategories, getCategoryBySlug } = useCatalogStore();
 
   const searchQuery = ref<string>( '' );
   const expandedSlugs = ref<string[]>( [] );
@@ -156,31 +160,31 @@
       return null;
     }
 
-    return getPrimaryCategoryLabels( { categories: props.categories } ).primaryDisplayLabel;
+    return getPrimaryCategoryLabels( { categories: props.categories }, storeCategories.value ).primaryDisplayLabel;
   } );
 
   const normalizedQuery = computed<string>( () => normalizeSearchText( searchQuery.value ) );
 
-  const visibleCategories = computed<AdminCategoryOption[]>( () => {
+  const visibleCategories = computed<AdminCategory[]>( () => {
     if ( !normalizedQuery.value ) {
-      return adminCategories;
+      return storeCategories.value;
     }
 
-    return adminCategories.filter( ( category ) => {
-      if ( normalizeSearchText( category.label ).includes( normalizedQuery.value ) ) {
+    return storeCategories.value.filter( ( category ) => {
+      if ( normalizeSearchText( category.name ).includes( normalizedQuery.value ) ) {
         return true;
       }
 
-      return category.subCategories.some( ( sub ) => normalizeSearchText( sub.label ).includes( normalizedQuery.value ) );
+      return category.subCategories.some( ( sub ) => normalizeSearchText( sub.name ).includes( normalizedQuery.value ) );
     } );
   } );
 
-  const getFilteredSubCategories = ( category: AdminCategoryOption ): AdminSubCategoryOption[] => {
-    if ( !normalizedQuery.value || normalizeSearchText( category.label ).includes( normalizedQuery.value ) ) {
+  const getFilteredSubCategories = ( category: AdminCategory ): AdminSubCategory[] => {
+    if ( !normalizedQuery.value || normalizeSearchText( category.name ).includes( normalizedQuery.value ) ) {
       return category.subCategories;
     }
 
-    return category.subCategories.filter( ( sub ) => normalizeSearchText( sub.label ).includes( normalizedQuery.value ) );
+    return category.subCategories.filter( ( sub ) => normalizeSearchText( sub.name ).includes( normalizedQuery.value ) );
   };
 
   const isCategorySelected = ( slug: string ): boolean => {
@@ -209,7 +213,7 @@
   const isCategoryExpanded = ( slug: string ): boolean => {
     if ( normalizedQuery.value ) {
       const cat = getCategoryBySlug( slug );
-      if ( cat && cat.subCategories.some( ( sub ) => normalizeSearchText( sub.label ).includes( normalizedQuery.value ) ) ) {
+      if ( cat && cat.subCategories.some( ( sub ) => normalizeSearchText( sub.name ).includes( normalizedQuery.value ) ) ) {
         return true;
       }
     }

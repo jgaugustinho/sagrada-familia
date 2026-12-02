@@ -309,6 +309,7 @@
   import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
   import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@/components/ui/table';
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+  import { useCatalogStore } from '@/composables/useCatalogStore';
   import type { SortColumn, SortDirection, ToggleableColumnKey } from '@/composables/useProductsTable';
   import { formatCurrencyCents, formatRelativeTimespan, formatShortDate, formatTime, getCoverImageUrl, getDiscountPercentageCents, getEffectivePriceRangeCents, getEffectiveProductStock, getPrimaryCategoryLabels, getProductAllSkus, getProductStatusMeta, getStockStatusMeta, type AdminProduct, type ProductStatus } from '@/data/products';
 
@@ -334,6 +335,8 @@
     clearFilters: [];
   }>();
 
+  const { categories } = useCatalogStore();
+
   const rows = computed( () => {
     return props.products.map( ( product ) => {
       const effectiveStock = getEffectiveProductStock( product );
@@ -341,7 +344,7 @@
         product,
         coverUrl: getCoverImageUrl( product ),
         allSkus: getProductAllSkus( product ),
-        categoryLabels: getPrimaryCategoryLabels( product ),
+        categoryLabels: getPrimaryCategoryLabels( product, categories.value ),
         priceRange: getEffectivePriceRangeCents( product ),
         discountPercent: getDiscountPercentageCents( product.priceCents, product.compareAtPriceCents ),
         effectiveStock,

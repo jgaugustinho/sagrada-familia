@@ -3,7 +3,7 @@ import { PAGE_SIZE_OPTIONS, type PageSizeOption, type TableColumnOption } from '
 import { useCatalogStore } from '@/composables/useCatalogStore';
 import { usePersistedState } from '@/composables/usePersistedState';
 import { normalizeSearchText } from '@/data/catalog-taxonomy';
-import { getCategoryBySlug, getDiscountPercentageCents, getEffectivePriceRangeCents, getEffectiveProductStock, getPrimaryCategoryLabels, getProductAllSkus, getStockStatus, getSubCategoryBySlug, PRODUCT_STATUS_META, resolveLowestVariantPricing, STOCK_STATUS_META, type AdminProduct, type ProductCategoryAssignment, type ProductStatus, type StockStatus } from '@/data/products';
+import { getDiscountPercentageCents, getEffectivePriceRangeCents, getEffectiveProductStock, getPrimaryCategoryLabels, getProductAllSkus, getStockStatus, PRODUCT_STATUS_META, resolveLowestVariantPricing, STOCK_STATUS_META, type AdminProduct, type ProductCategoryAssignment, type ProductStatus, type StockStatus } from '@/data/products';
 
 export type StatusTabValue = 'all' | ProductStatus;
 export type SortColumn = 'name' | 'price' | 'promotion' | 'stock' | 'status' | 'createdAt' | 'updatedAt';
@@ -144,7 +144,7 @@ export const calculateNextPromotionPriceCents = (
 
 export const useProductsTable = () => {
   const store = useCatalogStore();
-  const { products } = store;
+  const { products, categories, getCategoryBySlug, getSubCategoryBySlug } = store;
 
   // Search & filter state
   const searchQuery = ref<string>( '' );
@@ -218,7 +218,7 @@ export const useProductsTable = () => {
       return true;
     }
 
-    const categoryLabels = getPrimaryCategoryLabels( product ).allCategoryLabels;
+    const categoryLabels = getPrimaryCategoryLabels( product, categories.value ).allCategoryLabels;
     const tagNames = product.tagIds
       .map( ( tagId ) => store.getTagById( tagId )?.name ?? '' )
       .filter( Boolean );
@@ -461,7 +461,7 @@ export const useProductsTable = () => {
       const category = getCategoryBySlug( categorySlug );
       chips.push( {
         key: `cat-${ categorySlug }`,
-        label: `Categoria: ${ category?.label ?? categorySlug }`,
+        label: `Categoria: ${ category?.name ?? categorySlug }`,
         onRemove: () => toggleCategory( categorySlug )
       } );
     }
@@ -472,8 +472,8 @@ export const useProductsTable = () => {
         continue;
       }
 
-      const categoryLabel = getCategoryBySlug( parsed.categorySlug )?.label ?? parsed.categorySlug;
-      const subLabel = getSubCategoryBySlug( parsed.categorySlug, parsed.subCategorySlug )?.label ?? parsed.subCategorySlug;
+      const categoryLabel = getCategoryBySlug( parsed.categorySlug )?.name ?? parsed.categorySlug;
+      const subLabel = getSubCategoryBySlug( parsed.categorySlug, parsed.subCategorySlug )?.name ?? parsed.subCategorySlug;
 
       chips.push( {
         key: `sub-${ subKey }`,

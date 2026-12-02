@@ -61,7 +61,7 @@
 <script setup lang="ts">
   import type { Component } from 'vue';
   import { computed } from 'vue';
-  import { ArrowLeft, BarChart3, CheckCircle2, FolderTree, Settings, ShoppingBag, SlidersHorizontal, Tags, TicketPercent, Users } from '@lucide/vue';
+  import { ArrowLeft, BarChart3, CheckCircle2, Settings, ShoppingBag, SlidersHorizontal, Tags, TicketPercent, Users } from '@lucide/vue';
   import { RouterLink } from 'vue-router';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
@@ -76,7 +76,7 @@
 
   const config = computed( () => modulePlaceholders[ props.moduleKey ] );
 
-  type AdminModuleKey = 'categories' | 'tags' | 'attributes' | 'orders' | 'clients' | 'coupons' | 'reports' | 'settings';
+  type AdminModuleKey = 'tags' | 'attributes' | 'orders' | 'clients' | 'coupons' | 'reports' | 'settings';
 
   interface ModulePlaceholderConfig {
     key: AdminModuleKey;
@@ -92,22 +92,6 @@
   }
 
   const modulePlaceholders: Record<AdminModuleKey, ModulePlaceholderConfig> = {
-    categories: {
-      key: 'categories',
-      section: 'Catálogo',
-      eyebrow: 'ESTRUTURA DA LOJA',
-      title: 'Categorias',
-      subtitle: 'Organização hierárquica de categorias, subcategorias e coleções da vitrine.',
-      icon: FolderTree,
-      statusLabel: 'Em desenvolvimento',
-      summary: 'Aqui será gerenciada toda a árvore de navegação da loja, permitindo estruturar categorias principais, subcategorias e destaques editoriais.',
-      plannedFeatures: [
-        'Criação, edição e remoção de categorias e subcategorias (CRUD)',
-        'Definição de ordem de exibição no menu e na vitrine',
-        'Associação de banners, descrições e textos de cabeçalho',
-        'Vinculação direta de grupos de atributos por categoria'
-      ]
-    },
     tags: {
       key: 'tags',
       section: 'Catálogo',

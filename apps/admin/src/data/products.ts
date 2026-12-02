@@ -1,18 +1,8 @@
 import { createInitialAttributes, slugifyText, toSkuSegment, type CatalogAttribute } from '@/data/catalog-taxonomy';
+import { createInitialCategories, findCategoryBySlug, findSubCategoryBySlug, type AdminCategory } from '@/data/categories';
 
 export type ProductStatus = 'active' | 'draft' | 'archived';
 export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
-
-export interface AdminSubCategoryOption {
-  slug: string;
-  label: string;
-}
-
-export interface AdminCategoryOption {
-  slug: string;
-  label: string;
-  subCategories: AdminSubCategoryOption[];
-}
 
 export interface ProductCategoryAssignment {
   categorySlug: string;
@@ -95,90 +85,7 @@ export interface StockStatusMeta {
 export const LOW_STOCK_THRESHOLD = 5;
 export const PIX_DISCOUNT_RATE = 0.05;
 
-export const adminCategories: AdminCategoryOption[] = [
-  {
-    slug: 'imagens',
-    label: 'Imagens',
-    subCategories: [
-      { slug: 'presepios', label: 'Presépios' },
-      { slug: 'sagrada-familia', label: 'Sagrada Família' },
-      { slug: 'nossa-senhora', label: 'Nossa Senhora' },
-      { slug: 'santos-de-devocao', label: 'Santos de Devoção' },
-      { slug: 'anjos', label: 'Anjos' }
-    ]
-  },
-  {
-    slug: 'tercos',
-    label: 'Terços',
-    subCategories: [
-      { slug: 'tercos-tradicionais', label: 'Terços Tradicionais' },
-      { slug: 'tercos-de-pulso', label: 'Terços de Pulso' },
-      { slug: 'rosarios', label: 'Rosários' },
-      { slug: 'dezenas', label: 'Dezenas' },
-      { slug: 'tercos-infantis', label: 'Terços Infantis' }
-    ]
-  },
-  {
-    slug: 'biblias-e-livros',
-    label: 'Bíblias & Livros',
-    subCategories: [
-      { slug: 'espiritualidade', label: 'Espiritualidade' },
-      { slug: 'familia-e-casais', label: 'Família e Casais' },
-      { slug: 'santos-e-biografias', label: 'Santos e Biografias' },
-      { slug: 'catequese', label: 'Catequese' },
-      { slug: 'oracoes-e-novenas', label: 'Orações e Novenas' }
-    ]
-  },
-  {
-    slug: 'decoracao',
-    label: 'Decoração',
-    subCategories: [
-      { slug: 'enfeites-de-porta', label: 'Enfeites de Porta' },
-      { slug: 'mandalas', label: 'Mandalas' },
-      { slug: 'crucifixos-de-parede', label: 'Crucifixos de Parede' },
-      { slug: 'capelinhas', label: 'Capelinhas' },
-      { slug: 'quadros', label: 'Quadros' }
-    ]
-  },
-  {
-    slug: 'camisetas',
-    label: 'Camisetas',
-    subCategories: [
-      { slug: 'santissima-trindade', label: 'Santíssima Trindade' },
-      { slug: 'nossa-senhora', label: 'Nossa Senhora' },
-      { slug: 'santos', label: 'Santos' },
-      { slug: 'frases-biblicas', label: 'Frases Bíblicas' }
-    ]
-  },
-  {
-    slug: 'acessorios',
-    label: 'Acessórios',
-    subCategories: [
-      { slug: 'pulseiras', label: 'Pulseiras' },
-      { slug: 'escapularios', label: 'Escapulários de Porta e Pessoal' },
-      { slug: 'medalhas', label: 'Medalhas' },
-      { slug: 'correntes', label: 'Correntes' }
-    ]
-  },
-  {
-    slug: 'velas',
-    label: 'Velas',
-    subCategories: [
-      { slug: 'velas-de-7-dias', label: 'Velas de 7 Dias' },
-      { slug: 'velas-votivas', label: 'Velas Votivas (Palito)' },
-      { slug: 'velas-perfumadas', label: 'Velas Perfumadas' }
-    ]
-  },
-  {
-    slug: 'presentes',
-    label: 'Presentes',
-    subCategories: [
-      { slug: 'canecas', label: 'Canecas' },
-      { slug: 'chaveiros', label: 'Chaveiros' },
-      { slug: 'marcadores-de-pagina', label: 'Marcadores de Página' }
-    ]
-  }
-];
+const INITIAL_CATEGORIES = createInitialCategories();
 
 export const PRODUCT_STATUS_META: Record<ProductStatus, ProductStatusMeta> = {
   active: {
@@ -975,14 +882,6 @@ const MOCK_SEEDS: MockProductSeed[] = [
   }
 ];
 
-export const getCategoryBySlug = ( slug: string ): AdminCategoryOption | undefined => {
-  return adminCategories.find( ( category ) => category.slug === slug );
-};
-
-export const getSubCategoryBySlug = ( categorySlug: string, subCategorySlug: string ): AdminSubCategoryOption | undefined => {
-  return getCategoryBySlug( categorySlug )?.subCategories.find( ( sub ) => sub.slug === subCategorySlug );
-};
-
 const distributeStockAcrossVariants = ( totalStock: number, count: number ): number[] => {
   if ( count <= 0 ) {
     return [];
@@ -1079,12 +978,12 @@ export const createMockProducts = (): AdminProduct[] => {
   const materialAttribute = attributeCatalog.find( ( attr ) => attr.id === 'material' );
 
   return MOCK_SEEDS.map( ( seed, index ) => {
-    const category = getCategoryBySlug( seed.categorySlug );
+    const category = findCategoryBySlug( INITIAL_CATEGORIES, seed.categorySlug );
     const priceCents = Math.round( seed.price * 100 );
     const compareAtPriceCents = seed.originalPrice !== undefined ? Math.round( seed.originalPrice * 100 ) : undefined;
     const { variantAttributes, variants } = buildSeedVariants( seed, attributeCatalog, priceCents, compareAtPriceCents );
     const hasVariants = variants.length > 0;
-    const { shortDescription, longDescriptionHtml } = buildSeedDescriptions( seed, category?.label ?? seed.categorySlug );
+    const { shortDescription, longDescriptionHtml } = buildSeedDescriptions( seed, category?.name ?? seed.categorySlug );
 
     const categories: ProductCategoryAssignment[] = [
       {
@@ -1208,7 +1107,10 @@ export const getPrimaryCategoryAssignment = ( product: Pick<AdminProduct, 'categ
   return product.categories.find( ( item ) => item.isPrimary ) ?? product.categories[ 0 ];
 };
 
-export const getPrimaryCategoryLabels = ( product: Pick<AdminProduct, 'categories'> ): {
+export const getPrimaryCategoryLabels = (
+  product: Pick<AdminProduct, 'categories'>,
+  categoriesList: AdminCategory[] = INITIAL_CATEGORIES
+): {
   categorySlug: string;
   categoryLabel: string;
   subCategorySlug: string;
@@ -1218,27 +1120,27 @@ export const getPrimaryCategoryLabels = ( product: Pick<AdminProduct, 'categorie
   allCategoryLabels: string[];
 } => {
   const primary = getPrimaryCategoryAssignment( product );
-  const category = primary ? getCategoryBySlug( primary.categorySlug ) : undefined;
+  const category = primary ? findCategoryBySlug( categoriesList, primary.categorySlug ) : undefined;
   const primarySubSlug = primary?.primarySubCategorySlug ?? '';
-  const subCategory = primary && primarySubSlug ? getSubCategoryBySlug( primary.categorySlug, primarySubSlug ) : undefined;
+  const subCategory = primary && primarySubSlug ? findSubCategoryBySlug( categoriesList, primary.categorySlug, primarySubSlug ) : undefined;
 
   const fallbackSubLabels = primary && !subCategory && primary.subCategorySlugs.length > 0
-    ? primary.subCategorySlugs.map( ( slug ) => getSubCategoryBySlug( primary.categorySlug, slug )?.label ?? slug )
+    ? primary.subCategorySlugs.map( ( slug ) => findSubCategoryBySlug( categoriesList, primary.categorySlug, slug )?.name ?? slug )
     : [];
 
-  const categoryLabel = category?.label ?? ( primary?.categorySlug || 'Sem categoria' );
-  const subCategoryLabel = subCategory?.label
+  const categoryLabel = category?.name ?? ( primary?.categorySlug || 'Sem categoria' );
+  const subCategoryLabel = subCategory?.name
     ?? ( fallbackSubLabels.length > 0 ? fallbackSubLabels.join( ', ' ) : ( primary ? 'Categoria pai (principal)' : 'Sem subcategoria' ) );
-  const primaryDisplayLabel = subCategory ? `${ categoryLabel } › ${ subCategory.label }` : categoryLabel;
+  const primaryDisplayLabel = subCategory ? `${ categoryLabel } › ${ subCategory.name }` : categoryLabel;
 
   const allCategoryLabels = product.categories.map( ( assignment ) => {
-    const catLabel = getCategoryBySlug( assignment.categorySlug )?.label ?? assignment.categorySlug;
+    const catLabel = findCategoryBySlug( categoriesList, assignment.categorySlug )?.name ?? assignment.categorySlug;
     if ( assignment.subCategorySlugs.length === 0 ) {
       return catLabel;
     }
 
     const subLabels = assignment.subCategorySlugs.map( ( subSlug ) => (
-      getSubCategoryBySlug( assignment.categorySlug, subSlug )?.label ?? subSlug
+      findSubCategoryBySlug( categoriesList, assignment.categorySlug, subSlug )?.name ?? subSlug
     ) );
     return `${ catLabel } (${ subLabels.join( ', ' ) })`;
   } );

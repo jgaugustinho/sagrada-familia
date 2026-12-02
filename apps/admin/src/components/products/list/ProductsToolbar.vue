@@ -68,16 +68,16 @@
             </div>
 
             <ul class="space-y-1 max-h-72 overflow-y-auto pr-1">
-              <li v-for="category in adminCategories" :key="category.slug">
+              <li v-for="category in categories" :key="category.slug">
                 <div class="flex items-center justify-between gap-1 rounded-lg px-2 py-1.5 hover:bg-surface/75 transition-colors">
                   <label class="flex flex-1 items-center gap-2.5 min-w-0 cursor-pointer" :for="`toolbar-cat-${ category.slug }`">
                     <Checkbox class="cursor-pointer" :id="`toolbar-cat-${ category.slug }`" :model-value="selectedCategories.includes( category.slug )" @update:model-value="handleToggleCategory( category.slug )" />
                     <span class="truncate text-xs sm:text-sm" :class="selectedCategories.includes( category.slug ) || getSelectedSubCount( category.slug ) > 0 ? 'font-semibold text-gold-dark' : 'text-foreground/90'">
-                      {{ category.label }}
+                      {{ category.name }}
                     </span>
                   </label>
 
-                  <button type="button" class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-surface hover:text-gold-dark transition-colors cursor-pointer shrink-0" :aria-expanded="isCategoryExpanded( category.slug )" :aria-label="`Alternar subcategorias de ${ category.label }`" @click="toggleExpandCategory( category.slug )">
+                  <button type="button" class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-surface hover:text-gold-dark transition-colors cursor-pointer shrink-0" :aria-expanded="isCategoryExpanded( category.slug )" :aria-label="`Alternar subcategorias de ${ category.name }`" @click="toggleExpandCategory( category.slug )">
                     <span class="rounded-full bg-primary/15 px-1.5 py-0 text-[10px] font-semibold text-gold-dark tabular-nums" v-if="getSelectedSubCount( category.slug ) > 0">
                       {{ getSelectedSubCount( category.slug ) }}/{{ category.subCategories.length }}
                     </span>
@@ -93,7 +93,7 @@
                     <label class="flex items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-surface/65 transition-colors cursor-pointer" :for="`toolbar-sub-${ category.slug }-${ sub.slug }`">
                       <Checkbox class="cursor-pointer" :id="`toolbar-sub-${ category.slug }-${ sub.slug }`" :model-value="selectedSubCategories.includes( makeSubCategoryKey( category.slug, sub.slug ) )" @update:model-value="emit( 'toggleSubCategory', category.slug, sub.slug )" />
                       <span class="truncate" :class="selectedSubCategories.includes( makeSubCategoryKey( category.slug, sub.slug ) ) ? 'font-semibold text-gold-dark' : 'text-muted-foreground'">
-                        {{ sub.label }}
+                        {{ sub.name }}
                       </span>
                     </label>
                   </li>
@@ -163,8 +163,9 @@
   import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
   import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
   import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+  import { useCatalogStore } from '@/composables/useCatalogStore';
   import { makeSubCategoryKey, type ActiveFilterChip, type StatusTabValue } from '@/composables/useProductsTable';
-  import { adminCategories, STOCK_STATUS_META, type StockStatus } from '@/data/products';
+  import { STOCK_STATUS_META, type StockStatus } from '@/data/products';
 
   const props = defineProps<{
     searchQuery: string;
@@ -190,6 +191,7 @@
     clearAllFilters: [];
   }>();
 
+  const { categories } = useCatalogStore();
   const expandedCategories = ref<string[]>( [] );
 
   const categorySelectionCount = computed( () => props.selectedCategories.length + props.selectedSubCategories.length );

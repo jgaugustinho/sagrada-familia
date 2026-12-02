@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import DashboardLayout from '@/layouts/DashboardLayout.vue';
 import DashboardOverviewView from '@/views/DashboardOverviewView.vue';
+import CategoriesView from '@/views/CategoriesView.vue';
 import LoginView from '@/views/LoginView.vue';
 import ModulePlaceholderView from '@/views/ModulePlaceholderView.vue';
 import ProductEditorView from '@/views/ProductEditorView.vue';
@@ -74,8 +75,7 @@ const router = createRouter( {
         {
           path: 'categorias',
           name: 'categories',
-          component: ModulePlaceholderView,
-          props: { moduleKey: 'categories' },
+          component: CategoriesView,
           meta: { title: 'Categorias', section: 'Catálogo' }
         },
         {

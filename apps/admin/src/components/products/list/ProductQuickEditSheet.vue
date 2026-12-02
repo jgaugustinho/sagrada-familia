@@ -85,8 +85,8 @@
 
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem v-for="category in adminCategories" :key="category.slug" :value="category.slug">
-                      {{ category.label }}
+                    <SelectItem v-for="category in categories" :key="category.slug" :value="category.slug">
+                      {{ category.name }}
                     </SelectItem>
                   </SelectGroup>
                 </SelectContent>
@@ -106,7 +106,7 @@
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem v-for="sub in availableSubCategories" :key="sub.slug" :value="sub.slug">
-                      {{ sub.label }}
+                      {{ sub.name }}
                     </SelectItem>
                   </SelectGroup>
                 </SelectContent>
@@ -236,8 +236,9 @@
   import CurrencyCentsInput from '@/components/common/CurrencyCentsInput.vue';
   import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
   import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@sagrada-familia/ui/sheet';
+  import { useCatalogStore } from '@/composables/useCatalogStore';
   import type { QuickEditProductPayload } from '@/composables/useProductsTable';
-  import { adminCategories, formatCurrencyCents, formatDateTime, getCategoryBySlug, getCoverImageUrl, getDiscountPercentageCents, getEffectiveProductStock, getPixPriceCents, getPrimaryCategoryLabels, getProductStatusMeta, getStockStatusMeta, PRODUCT_STATUS_META, type AdminProduct, type ProductStatus } from '@/data/products';
+  import { formatCurrencyCents, formatDateTime, getCoverImageUrl, getDiscountPercentageCents, getEffectiveProductStock, getPixPriceCents, getPrimaryCategoryLabels, getProductStatusMeta, getStockStatusMeta, PRODUCT_STATUS_META, type AdminProduct, type ProductStatus } from '@/data/products';
 
   const props = defineProps<{
     open: boolean;
@@ -249,6 +250,8 @@
     duplicate: [ product: AdminProduct ];
     save: [ productId: string, payload: QuickEditProductPayload ];
   }>();
+
+  const { categories, getCategoryBySlug } = useCatalogStore();
 
   const draftName = ref<string>( '' );
   const draftSku = ref<string>( '' );
@@ -264,7 +267,7 @@
       return;
     }
 
-    const primaryLabels = getPrimaryCategoryLabels( product );
+    const primaryLabels = getPrimaryCategoryLabels( product, categories.value );
 
     draftName.value = product.name;
     draftSku.value = product.sku ?? '';
@@ -368,7 +371,7 @@
       return false;
     }
 
-    const primaryLabels = getPrimaryCategoryLabels( product );
+    const primaryLabels = getPrimaryCategoryLabels( product, categories.value );
     const skuChanged = !product.hasVariants && draftSku.value.trim() !== ( product.sku ?? '' );
     const priceChanged = !product.hasVariants && (
       draftPriceCents.value !== product.priceCents

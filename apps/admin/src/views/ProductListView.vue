@@ -47,10 +47,12 @@
   import ProductsToolbar from '@/components/products/list/ProductsToolbar.vue';
   import TableColumnToggle from '@/components/table/TableColumnToggle.vue';
   import TablePaginationBar from '@/components/table/TablePaginationBar.vue';
+  import { useCatalogStore } from '@/composables/useCatalogStore';
   import { useProductsTable, type BulkPriceMode, type BulkPromotionMode, type BulkStockMode, type QuickEditProductPayload } from '@/composables/useProductsTable';
-  import { getCategoryBySlug, getSubCategoryBySlug, PRODUCT_STATUS_META, type AdminProduct, type ProductStatus } from '@/data/products';
+  import { PRODUCT_STATUS_META, type AdminProduct, type ProductStatus } from '@/data/products';
 
   const router = useRouter();
+  const { getCategoryBySlug, getSubCategoryBySlug } = useCatalogStore();
 
   const { products, searchQuery, isSearchPending, statusTab, selectedCategories, selectedSubCategories, selectedStockStatuses, onlyOnSale, statusCounts, activeFilterChips, visibleColumns, columnOptions, sortBy, sortDirection, page, pageSize, kpiStats, activeKpiKey, totalFiltered, paginatedProducts, pageRangeStart, pageRangeEnd, hasActiveFilters, selectedProducts, selectedCount, selectAllMatching, pageSelectionState, showSelectAllBanner, isRowSelected, toggleRow, toggleCurrentPage, selectAllFiltered, clearSelection, toggleCategory, toggleSubCategory, toggleStockStatus, toggleKpiFilter, clearAllFilters, toggleSort, toggleColumnVisibility, resetVisibleColumns, duplicateProduct, updateProductStatus, quickUpdateProduct, deleteProduct, bulkUpdateStatus, bulkUpdatePrice, bulkUpdatePromotion, bulkUpdateStock, bulkUpdateCategory, bulkDelete } = useProductsTable();
 
@@ -178,10 +180,10 @@
     const count = bulkUpdateCategory( categorySlug, subCategorySlug );
     activeBulkModal.value = null;
     if ( count > 0 ) {
-      const catLabel = getCategoryBySlug( categorySlug )?.label ?? categorySlug;
-      const subLabel = getSubCategoryBySlug( categorySlug, subCategorySlug )?.label ?? subCategorySlug;
+      const catLabel = getCategoryBySlug( categorySlug )?.name ?? categorySlug;
+      const subLabel = subCategorySlug ? ( getSubCategoryBySlug( categorySlug, subCategorySlug )?.name ?? subCategorySlug ) : '';
       toast.success( 'Categoria atualizada em massa', {
-        description: `${ count } ${ count === 1 ? 'produto movido' : 'produtos movidos' } para ${ catLabel } › ${ subLabel }.`
+        description: `${ count } ${ count === 1 ? 'produto movido' : 'produtos movidos' } para ${ subLabel ? `${ catLabel } › ${ subLabel }` : catLabel }.`
       } );
     }
   };

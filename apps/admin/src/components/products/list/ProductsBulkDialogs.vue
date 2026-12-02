@@ -254,8 +254,8 @@
 
             <SelectContent>
               <SelectGroup>
-                <SelectItem v-for="category in adminCategories" :key="category.slug" :value="category.slug">
-                  {{ category.label }}
+                <SelectItem v-for="category in categories" :key="category.slug" :value="category.slug">
+                  {{ category.name }}
                 </SelectItem>
               </SelectGroup>
             </SelectContent>
@@ -267,15 +267,15 @@
             Subcategoria
           </Label>
 
-          <Select v-model="selectedSubCategorySlug">
+          <Select :disabled="availableSubCategories.length === 0" v-model="selectedSubCategorySlug">
             <SelectTrigger id="bulk-subcategory-select" class="h-10 rounded-xl border-gold-light/50 bg-background">
-              <SelectValue placeholder="Selecione uma subcategoria" />
+              <SelectValue :placeholder="availableSubCategories.length === 0 ? 'Sem subcategorias' : 'Selecione uma subcategoria'" />
             </SelectTrigger>
 
             <SelectContent>
               <SelectGroup>
                 <SelectItem v-for="sub in availableSubCategories" :key="sub.slug" :value="sub.slug">
-                  {{ sub.label }}
+                  {{ sub.name }}
                 </SelectItem>
               </SelectGroup>
             </SelectContent>
@@ -288,7 +288,7 @@
           Cancelar
         </Button>
 
-        <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="!selectedCategorySlug || !selectedSubCategorySlug" @click="submitCategory">
+        <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="!selectedCategorySlug || ( availableSubCategories.length > 0 && !selectedSubCategorySlug )" @click="submitCategory">
           Mover produtos
         </Button>
       </DialogFooter>
@@ -334,8 +334,9 @@
   import { ButtonGroup } from '@/components/ui/button-group';
   import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
   import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
+  import { useCatalogStore } from '@/composables/useCatalogStore';
   import { calculateNextPriceCents, calculateNextPromotionPriceCents, calculateNextStock, type BulkPriceMode, type BulkPromotionMode, type BulkStockMode } from '@/composables/useProductsTable';
-  import { adminCategories, formatCurrencyCents, getCategoryBySlug, getEffectiveProductStock, type AdminProduct } from '@/data/products';
+  import { formatCurrencyCents, getEffectiveProductStock, type AdminProduct } from '@/data/products';
 
   export type BulkModalType = 'price' | 'promotion' | 'stock' | 'category' | 'delete' | null;
 
@@ -354,9 +355,7 @@
     confirmDelete: [];
   }>();
 
-  const defaultCategory = adminCategories[ 0 ];
-  const defaultCategorySlug = defaultCategory?.slug ?? '';
-  const defaultSubCategorySlug = defaultCategory?.subCategories[ 0 ]?.slug ?? '';
+  const { categories, getCategoryBySlug } = useCatalogStore();
 
   // Local draft state for modals
   const priceMode = ref<BulkPriceMode>( 'increase-percent' );
@@ -369,8 +368,8 @@
   const stockMode = ref<BulkStockMode>( 'set' );
   const stockInput = ref<string>( '10' );
 
-  const selectedCategorySlug = ref<string>( defaultCategorySlug );
-  const selectedSubCategorySlug = ref<string>( defaultSubCategorySlug );
+  const selectedCategorySlug = ref<string>( categories.value[ 0 ]?.slug ?? '' );
+  const selectedSubCategorySlug = ref<string>( categories.value[ 0 ]?.subCategories[ 0 ]?.slug ?? '' );
 
   const previewProducts = computed( () => props.selectedProducts.slice( 0, 3 ) );
 
@@ -438,8 +437,9 @@
       stockMode.value = 'set';
       stockInput.value = '10';
     } else if ( modal === 'category' ) {
-      selectedCategorySlug.value = defaultCategorySlug;
-      selectedSubCategorySlug.value = defaultSubCategorySlug;
+      const firstCategory = categories.value[ 0 ];
+      selectedCategorySlug.value = firstCategory?.slug ?? '';
+      selectedSubCategorySlug.value = firstCategory?.subCategories[ 0 ]?.slug ?? '';
     }
   } );
 
@@ -472,7 +472,7 @@
   };
 
   const submitCategory = () => {
-    if ( selectedCategorySlug.value && selectedSubCategorySlug.value ) {
+    if ( selectedCategorySlug.value && ( availableSubCategories.value.length === 0 || selectedSubCategorySlug.value ) ) {
       emit( 'confirmCategory', selectedCategorySlug.value, selectedSubCategorySlug.value );
     }
   };
