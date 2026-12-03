@@ -10,6 +10,7 @@
     "build": "nest build",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\"",
+    "lint": "eslint .",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
@@ -33,11 +34,14 @@
     "@nestjs/mau": "^0.2.6",
     "@nestjs/schematics": "^12.0.0",
     "@prisma/cli-engine": "^0.10.4",
+    "@stylistic/eslint-plugin": "^5.10.0",
     "@types/express": "^5.0.0",
     "@types/node": "^24.0.0",
+    "eslint": "^10.15.0",
     "prettier": "^3.4.2",
     "prisma": "^8.0.0-rc.39",
     "source-map-support": "^0.5.21",
-    "typescript": "^6.0.2"
+    "typescript": "^6.0.2",
+    "typescript-eslint": "^8.74.0"
   }
 }

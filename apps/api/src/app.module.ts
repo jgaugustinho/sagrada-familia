@@ -8,9 +8,9 @@ import { AppService } from './app.service.js';
     ConfigModule.forRoot( {
       isGlobal: true,
       envFilePath: '../../.env'
-    } ),
+    } )
   ],
   controllers: [ AppController ],
-  providers: [ AppService ],
+  providers: [ AppService ]
 } )
 export class AppModule { }

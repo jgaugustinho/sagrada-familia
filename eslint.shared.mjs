@@ -18,9 +18,15 @@ export default [
       '@stylistic/template-curly-spacing': [ 'error', 'always' ],
       '@stylistic/arrow-parens': [ 'error', 'always' ],
       '@stylistic/brace-style': [ 'error', '1tbs', { allowSingleLine: true } ],
-      '@typescript-eslint/no-unused-vars': [ 'error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', ignoreRestSiblings: true } ],
-
-      // Vue SFC structure & template formatting
+      '@typescript-eslint/no-unused-vars': [ 'error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', ignoreRestSiblings: true } ]
+    }
+  },
+  {
+    // Vue SFC structure & template formatting
+    // Disable @stylistic/indent inside .vue files because vue/script-indent handles baseIndent: 1
+    files: [ '**/*.vue' ],
+    rules: {
+      '@stylistic/indent': 'off',
       'vue/block-order': [ 'error', { order: [ 'template', 'script', 'style' ] } ],
       'vue/html-indent': [ 'error', 2, { baseIndent: 1 } ],
       'vue/script-indent': [ 'error', 2, { baseIndent: 1, switchCase: 1 } ],
@@ -53,13 +59,6 @@ export default [
           math: 'always'
         }
       ]
-    }
-  },
-  {
-    // Disable @stylistic/indent inside .vue files because vue/script-indent handles baseIndent: 1
-    files: [ '**/*.vue' ],
-    rules: {
-      '@stylistic/indent': 'off'
     }
   }
 ];
