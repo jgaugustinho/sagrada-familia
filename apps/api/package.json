@@ -13,12 +13,18 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main"
+    "start:prod": "node dist/main",
+    "contract:emit": "prisma contract emit"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
+    "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.0.1",
     "@nestjs/platform-express": "^12.0.1",
+    "@prisma/client": "^7.10.1",
+    "@prisma/orm-postgres": "^8.0.0-rc.28",
+    "dotenv": "^17.4.2",
+    "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
   },
@@ -26,9 +32,11 @@
     "@nestjs/cli": "^12.0.0",
     "@nestjs/mau": "^0.2.6",
     "@nestjs/schematics": "^12.0.0",
+    "@prisma/cli-engine": "^0.10.4",
     "@types/express": "^5.0.0",
     "@types/node": "^24.0.0",
     "prettier": "^3.4.2",
+    "prisma": "^8.0.0-rc.39",
     "source-map-support": "^0.5.21",
     "typescript": "^6.0.2"
   }
