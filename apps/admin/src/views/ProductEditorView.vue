@@ -51,13 +51,13 @@
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start" v-else>
       <!-- Left Primary Column (8 cols) -->
       <div class="xl:col-span-8 space-y-6 min-w-0">
-        <ProductIdentityCard :name="form.name" :slug="form.slug" :is-slug-manual="isSlugManual" :short-description="form.shortDescription" :long-description-html="form.longDescriptionHtml" :errors="validationErrors" @update:name="form.name = $event" @update:slug-manual="setSlugManual" @regenerate-slug="regenerateSlug" @update:short-description="form.shortDescription = $event" @update:long-description-html="form.longDescriptionHtml = $event" />
+        <ProductIdentityCard v-model:short-description="form.shortDescription" v-model:long-description-html="form.longDescriptionHtml" :name="form.name" :slug="form.slug" :is-slug-manual="isSlugManual" :errors="validationErrors" @update:name="form.name = $event" @update:slug-manual="setSlugManual" @regenerate-slug="regenerateSlug" />
 
         <ProductGalleryCard :images="form.images" :product-name="form.name" :error="validationErrors.images" @update:images="form.images = $event" />
 
         <ProductPricingVariantsCard :has-variants="form.hasVariants" :product-name="form.name" :price-cents="form.priceCents" :compare-at-price-cents="form.compareAtPriceCents" :sku="form.sku" :is-sku-manual="isSkuManual" :stock="form.stock" :price-range="effectivePriceRangeCents" :effective-stock="effectiveStock" :variant-attributes="form.variantAttributes" :filter-attribute-ids="filterAttributeIds" :variants="form.variants" :images="form.images" :errors="validationErrors" @update:has-variants="form.hasVariants = $event" @update:price-cents="form.priceCents = $event" @update:compare-at-price-cents="form.compareAtPriceCents = $event" @update:sku-manual="setSkuManual" @regenerate-sku="regenerateSimpleSku" @update:stock="form.stock = $event" @update:variant-attributes="form.variantAttributes = $event" @update:variants="form.variants = $event" @update:images="form.images = $event" @move-attribute-from-filter="moveAttributeFromFilterToVariant" @sync-matrix="syncVariantMatrix" @apply-price-all="applyPriceToAllVariants" @apply-stock-all="applyStockToAllVariants" @set-all-active="setAllVariantsActive" />
 
-        <ProductSeoCard :seo-title="form.seoTitle" :seo-description="form.seoDescription" :fallback-name="form.name" :fallback-short-description="form.shortDescription" :slug="normalizedSlug || form.slug" :cover-image-url="coverImageUrl" :price-range="effectivePriceRangeCents" :effective-stock="effectiveStock" @update:seo-title="form.seoTitle = $event" @update:seo-description="form.seoDescription = $event" />
+        <ProductSeoCard v-model:seo-title="form.seoTitle" v-model:seo-description="form.seoDescription" :fallback-name="form.name" :fallback-short-description="form.shortDescription" :slug="normalizedSlug || form.slug" :cover-image-url="coverImageUrl" :price-range="effectivePriceRangeCents" :effective-stock="effectiveStock" />
       </div>
 
       <!-- Right Sidebar Column (4 cols) -->

@@ -98,7 +98,7 @@
             </div>
 
             <InputGroup class="h-10" :class="errors.stock ? 'border-destructive focus-within:ring-destructive/30' : ''">
-              <InputGroupInput id="product-stock" type="number" min="0" step="1" inputmode="numeric" class="tabular-nums" :model-value="stock" @update:model-value="handleSimpleStockInput" />
+              <InputGroupInput id="product-stock" type="number" min="0" step="1" inputmode="numeric" class="tabular-nums" :model-value="String( stock )" @update:model-value="handleSimpleStockInput" />
 
               <InputGroupAddon align="inline-end">
                 <InputGroupText>un.</InputGroupText>
@@ -128,7 +128,7 @@
               </div>
             </div>
 
-            <Input id="product-sku" type="text" placeholder="SF-IMG-037" class="h-10 rounded-xl border-gold-light/50 bg-background font-mono uppercase text-xs sm:text-sm" :class="errors.sku ? 'border-destructive focus-visible:ring-destructive/30' : ''" :model-value="sku" @update:model-value="emit( 'update:skuManual', String( $event ) )" />
+            <Input id="product-sku" type="text" placeholder="SF-IMG-037" class="h-10 rounded-xl border-gold-light/50 bg-background font-mono uppercase text-xs sm:text-sm" :class="errors.sku ? 'border-destructive focus-visible:ring-destructive/30' : ''" :model-value="sku" @update:model-value="emit( 'update:skuManual', $event )" />
 
             <p class="text-xs font-medium text-destructive" v-if="errors.sku">
               {{ errors.sku }}
@@ -400,7 +400,7 @@
                   </Label>
 
                   <InputGroup class="h-9">
-                    <InputGroupInput type="number" min="0" step="1" inputmode="numeric" class="tabular-nums text-xs" :aria-label="`Estoque da variação ${ variant.optionSummary }`" :model-value="variant.stock" @update:model-value="updateVariantStock( variant.id, $event )" />
+                    <InputGroupInput type="number" min="0" step="1" inputmode="numeric" class="tabular-nums text-xs" :aria-label="`Estoque da variação ${ variant.optionSummary }`" :model-value="String( variant.stock )" @update:model-value="updateVariantStock( variant.id, $event )" />
 
                     <InputGroupAddon align="inline-end">
                       <InputGroupText class="text-[11px]">un.</InputGroupText>
@@ -413,7 +413,7 @@
                     SKU
                   </Label>
 
-                  <Input type="text" placeholder="SKU-VAR" class="h-9 rounded-lg border-gold-light/50 bg-card font-mono uppercase text-xs" :aria-label="`SKU da variação ${ variant.optionSummary }`" :model-value="variant.sku" @update:model-value="updateVariantSku( variant.id, String( $event ) )" />
+                  <Input type="text" placeholder="SKU-VAR" class="h-9 rounded-lg border-gold-light/50 bg-card font-mono uppercase text-xs" :aria-label="`SKU da variação ${ variant.optionSummary }`" :model-value="variant.sku" @update:model-value="updateVariantSku( variant.id, $event )" />
                 </div>
               </div>
 
@@ -431,7 +431,7 @@
                     </button>
                   </div>
 
-                  <Input type="text" class="h-9 rounded-xl border-gold-light/50 bg-card text-sm" :placeholder="getInheritedName( variant )" :model-value="variant.nameOverride ?? getInheritedName( variant )" @update:model-value="updateVariantName( variant, String( $event ) )" />
+                  <Input type="text" class="h-9 rounded-xl border-gold-light/50 bg-card text-sm" :placeholder="getInheritedName( variant )" :model-value="variant.nameOverride ?? getInheritedName( variant )" @update:model-value="updateVariantName( variant, $event )" />
                 </div>
 
                 <!-- Exclusive Images for this Variant -->
@@ -545,7 +545,7 @@
 
   const simpleStockMeta = computed( () => getStockStatusMeta( props.stock ) );
 
-  const handleSimpleStockInput = ( value: string | number ) => {
+  const handleSimpleStockInput = ( value: string ) => {
     const parsed = Number( value );
     emit( 'update:stock', Number.isFinite( parsed ) ? Math.max( 0, Math.round( parsed ) ) : 0 );
   };
@@ -612,8 +612,8 @@
     isAttrDropdownOpen.value = true;
   };
 
-  const handleAttrQueryInput = ( value: string | number ) => {
-    attrQuery.value = String( value );
+  const handleAttrQueryInput = ( value: string ) => {
+    attrQuery.value = value;
     openAttributeDropdown();
   };
 
@@ -622,8 +622,8 @@
     isValueDropdownOpen.value = true;
   };
 
-  const handleValueQueryInput = ( value: string | number ) => {
-    valueQuery.value = String( value );
+  const handleValueQueryInput = ( value: string ) => {
+    valueQuery.value = value;
     openValueDropdown();
   };
 
@@ -835,7 +835,7 @@
     );
   };
 
-  const updateVariantStock = ( variantId: string, rawStock: string | number ) => {
+  const updateVariantStock = ( variantId: string, rawStock: string ) => {
     const parsed = Number( rawStock );
     const safeStock = Number.isFinite( parsed ) ? Math.max( 0, Math.round( parsed ) ) : 0;
 

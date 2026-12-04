@@ -73,7 +73,7 @@
           </span>
         </div>
 
-        <Input id="category-seo-title" type="text" class="h-10 rounded-xl border-gold-light/50 bg-background" :placeholder="defaultSeoTitle || 'Nome da Categoria | Sagrada Família'" :model-value="seoTitle" @update:model-value="emit( 'update:seoTitle', String( $event ) )" />
+        <Input id="category-seo-title" type="text" class="h-10 rounded-xl border-gold-light/50 bg-background" v-model="seoTitle" :placeholder="defaultSeoTitle || 'Nome da Categoria | Sagrada Família'" />
 
         <div class="h-1.5 w-full rounded-full bg-surface overflow-hidden" aria-hidden="true">
           <div class="h-full rounded-full transition-all duration-200 motion-reduce:transition-none" :class="titleMeterClass" :style="{ width: titleProgressWidth }" />
@@ -92,7 +92,7 @@
           </span>
         </div>
 
-        <Textarea id="category-seo-description" rows="3" :placeholder="defaultSeoDescription" :model-value="seoDescription" @update:model-value="emit( 'update:seoDescription', $event )" />
+        <Textarea id="category-seo-description" rows="3" v-model="seoDescription" :placeholder="defaultSeoDescription" />
 
         <div class="h-1.5 w-full rounded-full bg-surface overflow-hidden" aria-hidden="true">
           <div class="h-full rounded-full transition-all duration-200 motion-reduce:transition-none" :class="descriptionMeterClass" :style="{ width: descriptionProgressWidth }" />
@@ -113,8 +113,6 @@
   import { CATEGORY_SEO_DESCRIPTION_RECOMMENDED_LENGTH, CATEGORY_SEO_TITLE_RECOMMENDED_LENGTH } from '@/data/categories';
 
   const props = defineProps<{
-    seoTitle: string;
-    seoDescription: string;
     fallbackName: string;
     fallbackDescription: string;
     slug: string;
@@ -124,15 +122,13 @@
     isTopLevel: boolean;
   }>();
 
-  const emit = defineEmits<{
-    'update:seoTitle': [ value: string ];
-    'update:seoDescription': [ value: string ];
-  }>();
+  const seoTitle = defineModel<string>( 'seoTitle', { required: true } );
+  const seoDescription = defineModel<string>( 'seoDescription', { required: true } );
 
   const isOpen = usePersistedState<boolean>( 'sf_admin_category_seo_open', false );
 
   const hasCustomSeo = computed<boolean>( () => {
-    return props.seoTitle.trim().length > 0 || props.seoDescription.trim().length > 0;
+    return seoTitle.value.trim().length > 0 || seoDescription.value.trim().length > 0;
   } );
 
   const serpBreadcrumb = computed<string>( () => {
@@ -171,11 +167,11 @@
   } );
 
   const effectiveTitle = computed<string>( () => {
-    return props.seoTitle.trim() || defaultSeoTitle.value;
+    return seoTitle.value.trim() || defaultSeoTitle.value;
   } );
 
   const effectiveDescription = computed<string>( () => {
-    return props.seoDescription.trim() || defaultSeoDescription.value;
+    return seoDescription.value.trim() || defaultSeoDescription.value;
   } );
 
   const titleProgressWidth = computed<string>( () => {

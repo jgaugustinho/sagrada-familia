@@ -34,10 +34,10 @@
             <Search class="size-4" aria-hidden="true" v-else />
           </InputGroupAddon>
 
-          <InputGroupInput type="search" aria-label="Buscar produtos por nome, SKU ou categoria" placeholder="Buscar por nome, SKU ou categoria..." :model-value="searchQuery" @update:model-value="emit( 'update:searchQuery', String( $event ) )" />
+          <InputGroupInput type="search" aria-label="Buscar produtos por nome, SKU ou categoria" placeholder="Buscar por nome, SKU ou categoria..." v-model="searchQuery" />
 
           <InputGroupAddon align="inline-end" v-if="searchQuery.trim().length > 0">
-            <InputGroupButton aria-label="Limpar busca" @click="emit( 'update:searchQuery', '' )">
+            <InputGroupButton aria-label="Limpar busca" @click="searchQuery = ''">
               <X class="size-3.5" aria-hidden="true" />
             </InputGroupButton>
           </InputGroupAddon>
@@ -168,7 +168,6 @@
   import { STOCK_STATUS_META, type StockStatus } from '@/data/products';
 
   const props = defineProps<{
-    searchQuery: string;
     isSearchPending?: boolean;
     statusTab: StatusTabValue;
     statusCounts: Record<StatusTabValue, number>;
@@ -180,7 +179,6 @@
   }>();
 
   const emit = defineEmits<{
-    'update:searchQuery': [ value: string ];
     'update:statusTab': [ value: StatusTabValue ];
     'update:onlyOnSale': [ value: boolean ];
     toggleCategory: [ slug: string ];
@@ -190,6 +188,8 @@
     clearStockStatuses: [];
     clearAllFilters: [];
   }>();
+
+  const searchQuery = defineModel<string>( 'searchQuery', { required: true } );
 
   const { categories } = useCatalogStore();
   const expandedCategories = ref<string[]>( [] );

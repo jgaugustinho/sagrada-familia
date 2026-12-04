@@ -7,10 +7,10 @@
           <Search class="size-4" aria-hidden="true" />
         </InputGroupAddon>
 
-        <InputGroupInput type="search" aria-label="Buscar categoria, subcategoria ou slug" placeholder="Buscar categoria, subcategoria ou slug..." :model-value="searchQuery" @update:model-value="emit( 'update:searchQuery', String( $event ) )" />
+        <InputGroupInput type="search" aria-label="Buscar categoria, subcategoria ou slug" placeholder="Buscar categoria, subcategoria ou slug..." v-model="searchQuery" />
 
         <InputGroupAddon align="inline-end" v-if="searchQuery.trim().length > 0">
-          <InputGroupButton aria-label="Limpar busca" @click="emit( 'update:searchQuery', '' )">
+          <InputGroupButton aria-label="Limpar busca" @click="searchQuery = ''">
             <X class="size-3.5" aria-hidden="true" />
           </InputGroupButton>
         </InputGroupAddon>
@@ -36,14 +36,14 @@
   import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 
   defineProps<{
-    searchQuery: string;
     totalFiltered: number;
     hasExpandableCategories: boolean;
     areAllExpanded: boolean;
   }>();
 
   const emit = defineEmits<{
-    'update:searchQuery': [ value: string ];
     toggleExpandAll: [];
   }>();
+
+  const searchQuery = defineModel<string>( 'searchQuery', { required: true } );
 </script>

@@ -152,7 +152,7 @@
               </span>
             </div>
 
-            <Input id="product-seo-title" type="text" class="h-10 rounded-xl border-gold-light/50 bg-background" :placeholder="defaultSeoTitle || 'Nome do Produto | Sagrada Família'" :model-value="seoTitle" @update:model-value="emit( 'update:seoTitle', String( $event ) )" />
+            <Input id="product-seo-title" type="text" class="h-10 rounded-xl border-gold-light/50 bg-background" v-model="seoTitle" :placeholder="defaultSeoTitle || 'Nome do Produto | Sagrada Família'" />
 
             <div class="h-1.5 w-full rounded-full bg-surface overflow-hidden" aria-hidden="true">
               <div class="h-full rounded-full transition-all duration-200 motion-reduce:transition-none" :class="titleMeterClass" :style="{ width: titleProgressWidth }" />
@@ -170,7 +170,7 @@
               </span>
             </div>
 
-            <Textarea id="product-seo-description" rows="4" :placeholder="fallbackShortDescription || 'Será preenchida automaticamente com a descrição curta do produto'" :model-value="seoDescription" @update:model-value="emit( 'update:seoDescription', $event )" />
+            <Textarea id="product-seo-description" rows="4" v-model="seoDescription" :placeholder="fallbackShortDescription || 'Será preenchida automaticamente com a descrição curta do produto'" />
 
             <div class="h-1.5 w-full rounded-full bg-surface overflow-hidden" aria-hidden="true">
               <div class="h-full rounded-full transition-all duration-200 motion-reduce:transition-none" :class="descriptionMeterClass" :style="{ width: descriptionProgressWidth }" />
@@ -194,8 +194,6 @@
   import { formatCurrencyCents } from '@/data/products';
 
   const props = defineProps<{
-    seoTitle: string;
-    seoDescription: string;
     fallbackName: string;
     fallbackShortDescription: string;
     slug: string;
@@ -204,16 +202,14 @@
     effectiveStock?: number;
   }>();
 
-  const emit = defineEmits<{
-    'update:seoTitle': [ value: string ];
-    'update:seoDescription': [ value: string ];
-  }>();
+  const seoTitle = defineModel<string>( 'seoTitle', { required: true } );
+  const seoDescription = defineModel<string>( 'seoDescription', { required: true } );
 
   const isOpen = usePersistedState<boolean>( 'sf_admin_card_seo_open', false );
   const previewMode = usePersistedState<'mobile' | 'desktop'>( 'sf_admin_seo_preview_mode', 'mobile' );
 
   const hasCustomSeo = computed( () => {
-    return props.seoTitle.trim().length > 0 || props.seoDescription.trim().length > 0;
+    return seoTitle.value.trim().length > 0 || seoDescription.value.trim().length > 0;
   } );
 
   const defaultSeoTitle = computed( () => {
@@ -222,11 +218,11 @@
   } );
 
   const effectiveTitle = computed( () => {
-    return props.seoTitle.trim() || defaultSeoTitle.value;
+    return seoTitle.value.trim() || defaultSeoTitle.value;
   } );
 
   const effectiveDescription = computed( () => {
-    return props.seoDescription.trim() || props.fallbackShortDescription.trim();
+    return seoDescription.value.trim() || props.fallbackShortDescription.trim();
   } );
 
   const formattedPriceLabel = computed( () => {

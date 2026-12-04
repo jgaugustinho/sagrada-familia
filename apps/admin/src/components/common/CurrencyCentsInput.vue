@@ -19,8 +19,7 @@
   import { X } from '@lucide/vue';
   import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
 
-  const props = withDefaults( defineProps<{
-    modelValue: number | null | undefined;
+  withDefaults( defineProps<{
     id?: string;
     placeholder?: string;
     disabled?: boolean;
@@ -36,9 +35,7 @@
     size: 'default'
   } );
 
-  const emit = defineEmits<{
-    'update:modelValue': [ value: number | null ];
-  }>();
+  const modelValue = defineModel<number | null>( { default: null } );
 
   const decimalFormatter = new Intl.NumberFormat( 'pt-BR', {
     minimumFractionDigits: 2,
@@ -79,11 +76,11 @@
   };
 
   const isFocused = ref<boolean>( false );
-  const displayValue = ref<string>( formatCentsToText( props.modelValue ) );
+  const displayValue = ref<string>( formatCentsToText( modelValue.value ) );
 
-  const hasValue = computed( () => props.modelValue !== null && props.modelValue !== undefined );
+  const hasValue = computed( () => modelValue.value !== null && modelValue.value !== undefined );
 
-  watch( () => props.modelValue, ( nextCents ) => {
+  watch( modelValue, ( nextCents ) => {
     if ( !isFocused.value ) {
       displayValue.value = formatCentsToText( nextCents );
     }
@@ -93,19 +90,18 @@
     isFocused.value = true;
   };
 
-  const handleInput = ( value: string | number ) => {
-    const strValue = String( value );
-    displayValue.value = strValue;
-    emit( 'update:modelValue', parseTextToCents( strValue ) );
+  const handleInput = ( value: string ) => {
+    displayValue.value = value;
+    modelValue.value = parseTextToCents( value );
   };
 
   const handleBlur = () => {
     isFocused.value = false;
-    displayValue.value = formatCentsToText( props.modelValue );
+    displayValue.value = formatCentsToText( modelValue.value );
   };
 
   const handleClear = () => {
     displayValue.value = '';
-    emit( 'update:modelValue', null );
+    modelValue.value = null;
   };
 </script>

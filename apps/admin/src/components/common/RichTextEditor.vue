@@ -147,7 +147,6 @@
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
   const props = withDefaults( defineProps<{
-    modelValue: string;
     placeholder?: string;
     toolbarAriaLabel?: string;
   }>(), {
@@ -155,9 +154,7 @@
     toolbarAriaLabel: 'Formatação do texto'
   } );
 
-  const emit = defineEmits<{
-    'update:modelValue': [ value: string ];
-  }>();
+  const modelValue = defineModel<string>( { required: true } );
 
   const linkAnchorRef = ref<HTMLElement | null>( null );
   const isLinkPopoverOpen = ref<boolean>( false );
@@ -166,7 +163,7 @@
   const linkTextInput = ref<string>( '' );
 
   const editor = useEditor( {
-    content: props.modelValue,
+    content: modelValue.value,
     extensions: [
       StarterKit.configure( {
         heading: {
@@ -195,11 +192,11 @@
     },
     onUpdate: ( { editor: currentEditor } ) => {
       const html = currentEditor.isEmpty ? '' : currentEditor.getHTML();
-      emit( 'update:modelValue', html );
+      modelValue.value = html;
     }
   } );
 
-  watch( () => props.modelValue, ( nextValue ) => {
+  watch( modelValue, ( nextValue ) => {
     const instance = editor.value;
     if ( !instance ) {
       return;

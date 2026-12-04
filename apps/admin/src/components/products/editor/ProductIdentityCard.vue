@@ -44,7 +44,7 @@
           </span>
         </div>
 
-        <Input id="product-name" type="text" placeholder="Ex.: Imagem Sagrada Família em Resina Importada 30cm" class="h-11 rounded-xl border-gold-light/50 bg-background text-base font-medium" :maxlength="PRODUCT_NAME_MAX_LENGTH" :class="errors.name ? 'border-destructive focus-visible:ring-destructive/30' : ''" :model-value="name" @update:model-value="emit( 'update:name', String( $event ).slice( 0, PRODUCT_NAME_MAX_LENGTH ) )" />
+        <Input id="product-name" type="text" placeholder="Ex.: Imagem Sagrada Família em Resina Importada 30cm" class="h-11 rounded-xl border-gold-light/50 bg-background text-base font-medium" :maxlength="PRODUCT_NAME_MAX_LENGTH" :class="errors.name ? 'border-destructive focus-visible:ring-destructive/30' : ''" :model-value="name" @update:model-value="emit( 'update:name', $event.slice( 0, PRODUCT_NAME_MAX_LENGTH ) )" />
 
         <p class="text-xs font-medium text-destructive" v-if="errors.name">
           {{ errors.name }}
@@ -81,7 +81,7 @@
             </InputGroupText>
           </InputGroupAddon>
 
-          <InputGroupInput id="product-slug" type="text" placeholder="imagem-sagrada-familia-resina-30cm" class="font-mono text-xs sm:text-sm" :maxlength="PRODUCT_SLUG_MAX_LENGTH" :model-value="slug" @update:model-value="emit( 'update:slugManual', String( $event ).slice( 0, PRODUCT_SLUG_MAX_LENGTH ) )" />
+          <InputGroupInput id="product-slug" type="text" placeholder="imagem-sagrada-familia-resina-30cm" class="font-mono text-xs sm:text-sm" :maxlength="PRODUCT_SLUG_MAX_LENGTH" :model-value="slug" @update:model-value="emit( 'update:slugManual', $event.slice( 0, PRODUCT_SLUG_MAX_LENGTH ) )" />
         </InputGroup>
 
         <p class="text-xs font-medium text-destructive" v-if="errors.slug">
@@ -101,7 +101,7 @@
           </span>
         </div>
 
-        <Textarea id="product-short-description" rows="3" placeholder="Resumo breve exibido logo abaixo do título na página do produto." :model-value="shortDescription" @update:model-value="emit( 'update:shortDescription', $event )" />
+        <Textarea id="product-short-description" rows="3" placeholder="Resumo breve exibido logo abaixo do título na página do produto." v-model="shortDescription" />
       </div>
 
       <!-- Long Description (TipTap) -->
@@ -110,7 +110,7 @@
           Descrição longa
         </Label>
 
-        <RichTextEditor placeholder="Descreva a história da peça, devoção, materiais, acabamento e recomendações de uso." toolbar-aria-label="Formatação da descrição longa" :model-value="longDescriptionHtml" @update:model-value="emit( 'update:longDescriptionHtml', $event )" />
+        <RichTextEditor placeholder="Descreva a história da peça, devoção, materiais, acabamento e recomendações de uso." toolbar-aria-label="Formatação da descrição longa" v-model="longDescriptionHtml" />
       </div>
     </CardContent>
   </Card>
@@ -133,8 +133,6 @@
     name: string;
     slug: string;
     isSlugManual: boolean;
-    shortDescription: string;
-    longDescriptionHtml: string;
     errors: Record<string, string>;
   }>();
 
@@ -142,7 +140,8 @@
     'update:name': [ value: string ];
     'update:slugManual': [ value: string ];
     regenerateSlug: [];
-    'update:shortDescription': [ value: string ];
-    'update:longDescriptionHtml': [ value: string ];
   }>();
+
+  const shortDescription = defineModel<string>( 'shortDescription', { required: true } );
+  const longDescriptionHtml = defineModel<string>( 'longDescriptionHtml', { required: true } );
 </script>

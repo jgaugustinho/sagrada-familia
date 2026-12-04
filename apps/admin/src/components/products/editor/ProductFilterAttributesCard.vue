@@ -189,8 +189,8 @@
     isAttrDropdownOpen.value = true;
   };
 
-  const handleAttrQueryInput = ( value: string | number ) => {
-    attrQuery.value = String( value );
+  const handleAttrQueryInput = ( value: string ) => {
+    attrQuery.value = value;
     openAttributeDropdown();
   };
 
@@ -199,8 +199,8 @@
     openValueAttributeId.value = attributeId;
   };
 
-  const handleValueQueryInput = ( attributeId: string, value: string | number ) => {
-    valueQueries[ attributeId ] = String( value );
+  const handleValueQueryInput = ( attributeId: string, value: string ) => {
+    valueQueries[ attributeId ] = value;
     openValueDropdown( attributeId );
   };
 

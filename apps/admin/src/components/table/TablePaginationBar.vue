@@ -59,7 +59,7 @@
           Ir para
         </span>
 
-        <Input type="number" aria-label="Ir para página" class="h-8 w-14 rounded-lg border-gold-light/50 bg-background px-2 text-center text-xs font-semibold tabular-nums" :min="1" :max="totalPages" :model-value="jumpDraft" @update:model-value="jumpDraft = String( $event )" @blur="commitJumpPage" @keydown.enter="commitJumpPage" />
+        <Input type="number" aria-label="Ir para página" class="h-8 w-14 rounded-lg border-gold-light/50 bg-background px-2 text-center text-xs font-semibold tabular-nums" v-model="jumpDraft" :min="1" :max="totalPages" @blur="commitJumpPage" @keydown.enter="commitJumpPage" />
       </div>
     </div>
   </div>

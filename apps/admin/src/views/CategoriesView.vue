@@ -10,7 +10,7 @@
 
       <div class="xl:col-span-7 min-w-0">
         <Card class="bg-card/95 border-gold-light/35 shadow-warm-sm py-0 gap-0 overflow-hidden">
-          <CategoriesToolbar :search-query="searchQuery" :total-filtered="totalFiltered" :has-expandable-categories="hasExpandableCategories" :are-all-expanded="areAllExpanded" @update:search-query="searchQuery = $event" @toggle-expand-all="toggleExpandAll" />
+          <CategoriesToolbar v-model:search-query="searchQuery" :total-filtered="totalFiltered" :has-expandable-categories="hasExpandableCategories" :are-all-expanded="areAllExpanded" @toggle-expand-all="toggleExpandAll" />
 
           <CategoriesBulkActionBar :selected-count="selectedCount" :page-count="paginatedEntries.length" :total-filtered="totalFiltered" :select-all-matching="selectAllMatching" :show-select-all-banner="showSelectAllBanner" @clear-selection="clearSelection" @select-all-filtered="selectAllFiltered" @open-delete-modal="openBulkDelete" />
 

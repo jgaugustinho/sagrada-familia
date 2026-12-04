@@ -73,14 +73,11 @@
   const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
   defineProps<{
-    modelValue: string;
     categoryName?: string;
     error?: string;
   }>();
 
-  const emit = defineEmits<{
-    'update:modelValue': [ url: string ];
-  }>();
+  const modelValue = defineModel<string>( { required: true } );
 
   const fileInputRef = ref<HTMLInputElement | null>( null );
   const isDragOver = ref<boolean>( false );
@@ -103,7 +100,7 @@
     const reader = new FileReader();
     reader.onload = () => {
       if ( typeof reader.result === 'string' ) {
-        emit( 'update:modelValue', reader.result );
+        modelValue.value = reader.result;
       }
     };
     reader.readAsDataURL( file );
@@ -153,6 +150,6 @@
   };
 
   const removeImage = () => {
-    emit( 'update:modelValue', '' );
+    modelValue.value = '';
   };
 </script>

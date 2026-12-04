@@ -109,7 +109,7 @@
 
                 <div class="relative">
                   <Mail class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground/75" aria-hidden="true" />
-                  <Input id="login-email" name="email" type="email" autocomplete="email" placeholder="nome@sagradafamilia.com.br" class="h-11 rounded-xl border-gold-light/50 bg-background pl-10 pr-3.5 text-sm shadow-warm-sm" :model-value="email" @update:model-value="handleEmailUpdate" />
+                  <Input id="login-email" name="email" type="email" autocomplete="email" placeholder="nome@sagradafamilia.com.br" class="h-11 rounded-xl border-gold-light/50 bg-background pl-10 pr-3.5 text-sm shadow-warm-sm" v-model="email" />
                 </div>
               </div>
 
@@ -120,7 +120,7 @@
 
                 <div class="relative">
                   <Lock class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground/75" aria-hidden="true" />
-                  <Input id="login-password" name="password" autocomplete="current-password" placeholder="••••••••" class="h-11 rounded-xl border-gold-light/50 bg-background pl-10 pr-11 text-sm shadow-warm-sm" :type="showPassword ? 'text' : 'password'" :model-value="password" @update:model-value="handlePasswordUpdate" />
+                  <Input id="login-password" name="password" autocomplete="current-password" placeholder="••••••••" class="h-11 rounded-xl border-gold-light/50 bg-background pl-10 pr-11 text-sm shadow-warm-sm" v-model="password" :type="showPassword ? 'text' : 'password'" />
                   <button type="button" class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center size-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer" :aria-label="showPassword ? 'Ocultar senha' : 'Mostrar senha'" :aria-pressed="showPassword" @click="togglePasswordVisibility">
                     <EyeOff class="size-4" aria-hidden="true" v-if="showPassword" />
                     <Eye class="size-4" aria-hidden="true" v-else />
@@ -173,16 +173,21 @@
   import { ArrowRight, Eye, EyeOff, Lock, Mail, PackageCheck, ShieldCheck, Sparkles } from '@lucide/vue';
   import { useRouter } from 'vue-router';
   import { horizontal2dLogo, vertical3dLogo } from '@sagrada-familia/assets';
-  import storefrontImage from '@/assets/storefront.jpg';
   import { Button } from '@sagrada-familia/ui/button';
   import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@sagrada-familia/ui/card';
   import { Checkbox } from '@sagrada-familia/ui/checkbox';
   import { Input } from '@sagrada-familia/ui/input';
   import { Label } from '@sagrada-familia/ui/label';
   import { Separator } from '@sagrada-familia/ui/separator';
+  import storefrontImage from '@/assets/storefront.jpg';
   import FolioCorners from '@/components/common/FolioCorners.vue';
 
   const router = useRouter();
+
+  const email = ref( '' );
+  const password = ref( '' );
+  const rememberMe = ref( false );
+  const showPassword = ref( false );
 
   const atelierPillars = [
     {
@@ -204,19 +209,6 @@
       description: 'Acesso restrito à equipe autorizada Sagrada Família'
     }
   ];
-
-  const email = ref( '' );
-  const password = ref( '' );
-  const rememberMe = ref( false );
-  const showPassword = ref( false );
-
-  const handleEmailUpdate = ( value: string | number ) => {
-    email.value = String( value );
-  };
-
-  const handlePasswordUpdate = ( value: string | number ) => {
-    password.value = String( value );
-  };
 
   const handleRememberUpdate = ( value: boolean | 'indeterminate' ) => {
     rememberMe.value = value === true;

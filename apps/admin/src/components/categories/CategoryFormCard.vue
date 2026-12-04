@@ -73,7 +73,7 @@
             </span>
           </div>
 
-          <Input id="category-name" type="text" class="h-10 rounded-xl border-gold-light/50 bg-background font-medium" :placeholder="isTopLevel ? 'Ex.: Imagens Sacras' : 'Ex.: Sagrada Família'" :maxlength="CATEGORY_NAME_MAX_LENGTH" :class="errors.name ? 'border-destructive focus-visible:ring-destructive/30' : ''" :model-value="form.name" @update:model-value="updateField( 'name', String( $event ).slice( 0, CATEGORY_NAME_MAX_LENGTH ) )" />
+          <Input id="category-name" type="text" class="h-10 rounded-xl border-gold-light/50 bg-background font-medium" :placeholder="isTopLevel ? 'Ex.: Imagens Sacras' : 'Ex.: Sagrada Família'" :maxlength="CATEGORY_NAME_MAX_LENGTH" :class="errors.name ? 'border-destructive focus-visible:ring-destructive/30' : ''" :model-value="form.name" @update:model-value="updateField( 'name', $event.slice( 0, CATEGORY_NAME_MAX_LENGTH ) )" />
 
           <p class="text-xs font-medium text-destructive" v-if="errors.name">
             {{ errors.name }}
@@ -110,7 +110,7 @@
               </InputGroupText>
             </InputGroupAddon>
 
-            <InputGroupInput id="category-slug" type="text" class="font-mono text-xs sm:text-sm" :placeholder="isTopLevel ? 'imagens-sacras' : 'sagrada-familia'" :maxlength="CATEGORY_SLUG_MAX_LENGTH" :model-value="form.slug" @update:model-value="emit( 'updateSlugManual', String( $event ).slice( 0, CATEGORY_SLUG_MAX_LENGTH ) )" />
+            <InputGroupInput id="category-slug" type="text" class="font-mono text-xs sm:text-sm" :placeholder="isTopLevel ? 'imagens-sacras' : 'sagrada-familia'" :maxlength="CATEGORY_SLUG_MAX_LENGTH" :model-value="form.slug" @update:model-value="emit( 'updateSlugManual', $event.slice( 0, CATEGORY_SLUG_MAX_LENGTH ) )" />
           </InputGroup>
 
           <p class="text-xs font-medium text-destructive" v-if="errors.slug">
@@ -132,7 +132,7 @@
               </span>
             </div>
 
-            <Input id="category-eyebrow" type="text" placeholder="Ex.: Arte Sacra & Escultura" class="h-10 rounded-xl border-gold-light/50 bg-background" :maxlength="CATEGORY_EYEBROW_MAX_LENGTH" :class="errors.eyebrow ? 'border-destructive focus-visible:ring-destructive/30' : ''" :model-value="form.eyebrow" @update:model-value="updateField( 'eyebrow', String( $event ).slice( 0, CATEGORY_EYEBROW_MAX_LENGTH ) )" />
+            <Input id="category-eyebrow" type="text" placeholder="Ex.: Arte Sacra & Escultura" class="h-10 rounded-xl border-gold-light/50 bg-background" :maxlength="CATEGORY_EYEBROW_MAX_LENGTH" :class="errors.eyebrow ? 'border-destructive focus-visible:ring-destructive/30' : ''" :model-value="form.eyebrow" @update:model-value="updateField( 'eyebrow', $event.slice( 0, CATEGORY_EYEBROW_MAX_LENGTH ) )" />
 
             <p class="text-[11px] text-muted-foreground" v-if="!errors.eyebrow">
               Exibido acima do título na página da categoria: <span class="font-semibold text-gold-dark">&dagger; {{ form.eyebrow.trim() || 'Arte Sacra & Escultura' }}</span>
@@ -155,7 +155,7 @@
               </span>
             </div>
 
-            <Textarea id="category-description" rows="3" placeholder="Texto editorial exibido logo abaixo do título na página pública da categoria." :maxlength="CATEGORY_DESCRIPTION_MAX_LENGTH" :class="errors.description ? 'border-destructive focus-visible:ring-destructive/30' : ''" :model-value="form.description" @update:model-value="updateField( 'description', String( $event ).slice( 0, CATEGORY_DESCRIPTION_MAX_LENGTH ) )" />
+            <Textarea id="category-description" rows="3" placeholder="Texto editorial exibido logo abaixo do título na página pública da categoria." :maxlength="CATEGORY_DESCRIPTION_MAX_LENGTH" :class="errors.description ? 'border-destructive focus-visible:ring-destructive/30' : ''" :model-value="form.description" @update:model-value="updateField( 'description', $event.slice( 0, CATEGORY_DESCRIPTION_MAX_LENGTH ) )" />
 
             <p class="text-xs font-medium text-destructive" v-if="errors.description">
               {{ errors.description }}

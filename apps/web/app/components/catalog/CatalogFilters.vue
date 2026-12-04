@@ -77,7 +77,7 @@
               <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground">
                 R$
               </span>
-              <Input type="number" inputmode="numeric" class="pl-8 pr-2 h-9 text-xs sm:text-sm tabular-nums" :id="`${ idPrefix }-price-min`" :min="0" :max="priceBounds[ 1 ]" :model-value="minDraft" @update:model-value="minDraft = String( $event )" @blur="commitMinInput" @keydown.enter="handleEnterCommit( $event, commitMinInput )" />
+              <Input type="number" inputmode="numeric" class="pl-8 pr-2 h-9 text-xs sm:text-sm tabular-nums" :id="`${ idPrefix }-price-min`" v-model="minDraft" :min="0" :max="priceBounds[ 1 ]" @blur="commitMinInput" @keydown.enter="handleEnterCommit( $event, commitMinInput )" />
             </div>
           </div>
 
@@ -89,7 +89,7 @@
               <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground">
                 R$
               </span>
-              <Input type="number" inputmode="numeric" class="pl-8 pr-2 h-9 text-xs sm:text-sm tabular-nums" :id="`${ idPrefix }-price-max`" :min="0" :max="priceBounds[ 1 ]" :model-value="maxDraft" @update:model-value="maxDraft = String( $event )" @blur="commitMaxInput" @keydown.enter="handleEnterCommit( $event, commitMaxInput )" />
+              <Input type="number" inputmode="numeric" class="pl-8 pr-2 h-9 text-xs sm:text-sm tabular-nums" :id="`${ idPrefix }-price-max`" v-model="maxDraft" :min="0" :max="priceBounds[ 1 ]" @blur="commitMaxInput" @keydown.enter="handleEnterCommit( $event, commitMaxInput )" />
             </div>
           </div>
         </div>

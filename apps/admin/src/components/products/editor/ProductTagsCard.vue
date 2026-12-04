@@ -169,8 +169,8 @@
     }
   };
 
-  const handleQueryInput = ( value: string | number ) => {
-    query.value = String( value );
+  const handleQueryInput = ( value: string ) => {
+    query.value = value;
     openDropdown();
   };
 
