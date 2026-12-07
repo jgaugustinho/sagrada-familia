@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <PageHeader eyebrow="ESTRUTURA DA LOJA" title="Categorias" subtitle="Organização hierárquica de categorias, subcategorias, textos editoriais e imagens do mega menu." />
+    <PageHeader eyebrow="ESTRUTURA DA LOJA" title="Categorias" subtitle="Organização hierárquica de categorias, subcategorias e textos editoriais da vitrine." />
 
     <!-- Split Two-Column Workspace (Form Left, Searchable Tree Table Right) -->
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">

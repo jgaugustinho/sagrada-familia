@@ -22,7 +22,6 @@ export interface AdminCategory {
   slug: string;
   eyebrow: string;
   description: string;
-  megaMenuImageUrl: string;
   seoTitle?: string;
   seoDescription?: string;
   subCategories: AdminSubCategory[];
@@ -43,7 +42,6 @@ interface CategorySeedItem {
   name: string;
   eyebrow: string;
   description: string;
-  megaMenuImageUrl: string;
   subCategories: CategorySeedSubItem[];
   createdDaysAgo: number;
   updatedDaysAgo: number;
@@ -61,7 +59,6 @@ const CATEGORY_SEEDS: CategorySeedItem[] = [
     name: 'Imagens',
     eyebrow: 'Arte Sacra & Escultura',
     description: 'Esculturas selecionadas com reverência e acabamento artesanal para abençoar o seu oratório e fortalecer a oração em família.',
-    megaMenuImageUrl: 'https://images.unsplash.com/photo-1512389142860-9c449e58a543?auto=format&fit=crop&w=800&q=80',
     subCategories: [
       { slug: 'presepios', name: 'Presépios' },
       { slug: 'sagrada-familia', name: 'Sagrada Família' },
@@ -77,7 +74,6 @@ const CATEGORY_SEEDS: CategorySeedItem[] = [
     name: 'Terços',
     eyebrow: 'Oração Diária',
     description: 'Terços, rosários e dezenas em madeira nobre, cristal lapidado, pérola e hematita para acompanhar cada mistério com devoção.',
-    megaMenuImageUrl: 'https://images.unsplash.com/photo-1561738506-604920ddde0b?auto=format&fit=crop&w=800&q=80',
     subCategories: [
       { slug: 'tercos-tradicionais', name: 'Terços Tradicionais' },
       { slug: 'tercos-de-pulso', name: 'Terços de Pulso' },
@@ -93,7 +89,6 @@ const CATEGORY_SEEDS: CategorySeedItem[] = [
     name: 'Bíblias & Livros',
     eyebrow: 'Palavra & Formação',
     description: 'Edições da Sagrada Escritura e obras de espiritualidade católica selecionadas para nutrir a fé no lar e na catequese.',
-    megaMenuImageUrl: 'https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=800&q=80',
     subCategories: [
       { slug: 'espiritualidade', name: 'Espiritualidade' },
       { slug: 'familia-e-casais', name: 'Família e Casais' },
@@ -109,7 +104,6 @@ const CATEGORY_SEEDS: CategorySeedItem[] = [
     name: 'Decoração',
     eyebrow: 'Igreja Doméstica',
     description: 'Crucifixos, capelinhas, mandalas e adornos devocionais que transformam cada ambiente da casa em um refúgio de paz.',
-    megaMenuImageUrl: 'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80',
     subCategories: [
       { slug: 'enfeites-de-porta', name: 'Enfeites de Porta' },
       { slug: 'mandalas', name: 'Mandalas' },
@@ -125,7 +119,6 @@ const CATEGORY_SEEDS: CategorySeedItem[] = [
     name: 'Camisetas',
     eyebrow: 'Moda Católica',
     description: 'Peças em algodão confortável com estampas evangelizadoras inspiradas na Sagrada Família, em Nossa Senhora e nos santos.',
-    megaMenuImageUrl: 'https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=800&q=80',
     subCategories: [
       { slug: 'santissima-trindade', name: 'Santíssima Trindade' },
       { slug: 'nossa-senhora', name: 'Nossa Senhora' },
@@ -140,7 +133,6 @@ const CATEGORY_SEEDS: CategorySeedItem[] = [
     name: 'Acessórios',
     eyebrow: 'Sinais de Fé',
     description: 'Medalhas, escapulários, pulseiras e pequenos lembretes cotidianos da proteção de Deus para usar e presentear.',
-    megaMenuImageUrl: 'https://images.unsplash.com/photo-1611591437281-460bfbe1220a?auto=format&fit=crop&w=800&q=80',
     subCategories: [
       { slug: 'pulseiras', name: 'Pulseiras' },
       { slug: 'escapularios', name: 'Escapulários de Porta e Pessoal' },
@@ -155,7 +147,6 @@ const CATEGORY_SEEDS: CategorySeedItem[] = [
     name: 'Velas',
     eyebrow: 'Luz & Oração',
     description: 'Velas votivas, perfumadas e sacramentais preparadas para iluminar momentos de prece, vigília e celebrações especiais.',
-    megaMenuImageUrl: 'https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=800&q=80',
     subCategories: [
       { slug: 'velas-de-7-dias', name: 'Velas de 7 Dias' },
       { slug: 'velas-votivas', name: 'Velas Votivas (Palito)' },
@@ -169,7 +160,6 @@ const CATEGORY_SEEDS: CategorySeedItem[] = [
     name: 'Presentes',
     eyebrow: 'Lembranças & Kits',
     description: 'Presentes com significado eterno e conjuntos especiais prontos para celebrar Batismo, Primeira Eucaristia e Matrimônio.',
-    megaMenuImageUrl: 'https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=800&q=80',
     subCategories: [
       { slug: 'canecas', name: 'Canecas' },
       { slug: 'chaveiros', name: 'Chaveiros' },
@@ -194,7 +184,6 @@ export const createInitialCategories = (): AdminCategory[] => {
       slug: seed.slug,
       eyebrow: seed.eyebrow,
       description: seed.description,
-      megaMenuImageUrl: seed.megaMenuImageUrl,
       subCategories: seed.subCategories.map( ( sub ) => ( {
         id: `sub-${ seed.slug }-${ sub.slug }`,
         parentId: categoryId,

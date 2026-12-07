@@ -19,7 +19,6 @@ export interface CategoryFormState {
   slug: string;
   eyebrow: string;
   description: string;
-  megaMenuImageUrl: string;
   seoTitle: string;
   seoDescription: string;
 }
@@ -49,7 +48,6 @@ const createEmptyFormState = ( parentId: string | null = null ): CategoryFormSta
   slug: '',
   eyebrow: '',
   description: '',
-  megaMenuImageUrl: '',
   seoTitle: '',
   seoDescription: ''
 } );
@@ -147,13 +145,8 @@ export const useCategoriesPage = () => {
       clearValidationErrors( 'description' );
     }
   } );
-  watch( () => form.megaMenuImageUrl, ( nextUrl ) => {
-    if ( nextUrl.trim().length > 0 ) {
-      clearValidationErrors( 'megaMenuImageUrl' );
-    }
-  } );
   watch( () => form.parentId, () => {
-    clearValidationErrors( 'slug', 'eyebrow', 'description', 'megaMenuImageUrl' );
+    clearValidationErrors( 'slug', 'eyebrow', 'description' );
   } );
 
   const assignFormState = ( nextState: CategoryFormState ) => {
@@ -195,7 +188,6 @@ export const useCategoriesPage = () => {
       slug: category.slug,
       eyebrow: category.eyebrow,
       description: category.description,
-      megaMenuImageUrl: category.megaMenuImageUrl,
       seoTitle: category.seoTitle ?? '',
       seoDescription: category.seoDescription ?? ''
     } );
@@ -215,7 +207,6 @@ export const useCategoriesPage = () => {
       slug: sub.slug,
       eyebrow: '',
       description: '',
-      megaMenuImageUrl: '',
       seoTitle: sub.seoTitle ?? '',
       seoDescription: sub.seoDescription ?? ''
     } );
@@ -279,10 +270,6 @@ export const useCategoriesPage = () => {
       } else if ( trimmedDescription.length > CATEGORY_DESCRIPTION_MAX_LENGTH ) {
         errors.description = `A descrição deve ter no máximo ${ CATEGORY_DESCRIPTION_MAX_LENGTH } caracteres.`;
       }
-
-      if ( !form.megaMenuImageUrl.trim() ) {
-        errors.megaMenuImageUrl = 'Envie a imagem do mega menu (desktop).';
-      }
     }
 
     validationErrors.value = errors;
@@ -311,7 +298,6 @@ export const useCategoriesPage = () => {
           slug: normalizedSlug,
           eyebrow: form.eyebrow,
           description: form.description,
-          megaMenuImageUrl: form.megaMenuImageUrl,
           seoTitle,
           seoDescription
         } );
@@ -348,7 +334,6 @@ export const useCategoriesPage = () => {
           slug: normalizedSlug,
           eyebrow: form.eyebrow,
           description: form.description,
-          megaMenuImageUrl: form.megaMenuImageUrl,
           seoTitle,
           seoDescription
         } );
@@ -382,7 +367,6 @@ export const useCategoriesPage = () => {
         slug: normalizedSlug,
         eyebrow: form.eyebrow,
         description: form.description,
-        megaMenuImageUrl: form.megaMenuImageUrl,
         seoTitle,
         seoDescription
       } );

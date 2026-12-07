@@ -45,8 +45,6 @@
 
                   <span class="size-7 shrink-0" aria-hidden="true" v-else />
 
-                  <img class="size-10 rounded-lg border border-gold-light/35 bg-surface/60 object-cover shrink-0 shadow-warm-sm" loading="lazy" :src="entry.category.megaMenuImageUrl" :alt="entry.category.name" />
-
                   <div class="min-w-0 flex-1 space-y-0.5">
                     <div class="flex flex-wrap items-center gap-1.5 min-w-0">
                       <button type="button" class="min-w-0 truncate text-left text-sm font-semibold text-foreground hover:text-gold-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm cursor-pointer" @click="emit( 'editCategory', entry.category )">

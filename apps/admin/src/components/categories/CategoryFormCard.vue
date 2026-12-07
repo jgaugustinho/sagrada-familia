@@ -53,7 +53,7 @@
           </p>
 
           <p class="text-[11px] text-muted-foreground leading-relaxed" v-else-if="isTopLevel">
-            Categorias principais possuem sobretítulo, descrição e imagem para o mega menu.
+            Categorias principais possuem sobretítulo e descrição exibidos na página da categoria.
           </p>
 
           <p class="text-[11px] text-muted-foreground leading-relaxed" v-else>
@@ -161,19 +161,10 @@
               {{ errors.description }}
             </p>
           </div>
-
-          <!-- Mega Menu Desktop Image -->
-          <div class="space-y-1.5">
-            <Label class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              Imagem do Mega Menu (Desktop) <span class="text-destructive">*</span>
-            </Label>
-
-            <CategoryImageUpload :model-value="form.megaMenuImageUrl" :category-name="form.name" :error="errors.megaMenuImageUrl" @update:model-value="updateField( 'megaMenuImageUrl', $event )" />
-          </div>
         </template>
 
         <!-- Collapsible SEO Section (Categories & Subcategories) -->
-        <CategorySeoSection :seo-title="form.seoTitle" :seo-description="form.seoDescription" :fallback-name="form.name" :fallback-description="form.description" :slug="form.slug" :parent-name="parentCategory?.name" :parent-slug="parentCategory?.slug" :preview-image-url="isTopLevel ? form.megaMenuImageUrl : undefined" :is-top-level="isTopLevel" @update:seo-title="updateField( 'seoTitle', $event )" @update:seo-description="updateField( 'seoDescription', $event )" />
+        <CategorySeoSection :seo-title="form.seoTitle" :seo-description="form.seoDescription" :fallback-name="form.name" :fallback-description="form.description" :slug="form.slug" :parent-name="parentCategory?.name" :parent-slug="parentCategory?.slug" :is-top-level="isTopLevel" @update:seo-title="updateField( 'seoTitle', $event )" @update:seo-description="updateField( 'seoDescription', $event )" />
       </CardContent>
 
       <CardFooter class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 border-t border-gold-light/20 bg-surface/40 px-5 py-3.5">
@@ -200,7 +191,6 @@
   import { Input } from '@sagrada-familia/ui/input';
   import { Label } from '@sagrada-familia/ui/label';
   import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@sagrada-familia/ui/select';
-  import CategoryImageUpload from '@/components/categories/CategoryImageUpload.vue';
   import CategorySeoSection from '@/components/categories/CategorySeoSection.vue';
   import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
   import { Textarea } from '@/components/ui/textarea';

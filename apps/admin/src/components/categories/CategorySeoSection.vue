@@ -51,13 +51,9 @@
             {{ effectiveTitle || 'Nome da Categoria | Sagrada Família' }}
           </p>
 
-          <div class="flex items-start justify-between gap-3">
-            <p class="flex-1 text-xs leading-relaxed text-[#4d5156] line-clamp-3">
-              {{ effectiveDescription }}
-            </p>
-
-            <img class="size-16 rounded-lg object-cover border border-black/10 bg-white shrink-0" v-if="previewImageUrl" :src="previewImageUrl" :alt="fallbackName || 'Imagem da categoria'" />
-          </div>
+          <p class="text-xs leading-relaxed text-[#4d5156] line-clamp-3">
+            {{ effectiveDescription }}
+          </p>
         </div>
       </div>
 
@@ -118,7 +114,6 @@
     slug: string;
     parentName?: string;
     parentSlug?: string;
-    previewImageUrl?: string;
     isTopLevel: boolean;
   }>();
 

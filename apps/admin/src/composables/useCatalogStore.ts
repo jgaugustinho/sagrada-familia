@@ -487,7 +487,6 @@ export const useCatalogStore = () => {
       slug: normalizeCategorySlug( input.slug, input.name ),
       eyebrow: input.eyebrow.trim(),
       description: input.description.trim(),
-      megaMenuImageUrl: input.megaMenuImageUrl.trim(),
       seoTitle: input.seoTitle?.trim() || undefined,
       seoDescription: input.seoDescription?.trim() || undefined,
       subCategories: [],
@@ -542,7 +541,6 @@ export const useCatalogStore = () => {
       slug: nextSlug,
       eyebrow: input.eyebrow.trim(),
       description: input.description.trim(),
-      megaMenuImageUrl: input.megaMenuImageUrl.trim(),
       seoTitle: input.seoTitle?.trim() || undefined,
       seoDescription: input.seoDescription?.trim() || undefined,
       updatedAt: nowIso
@@ -755,7 +753,6 @@ export const useCatalogStore = () => {
       slug: nextSlug,
       eyebrow: input.eyebrow.trim(),
       description: input.description.trim(),
-      megaMenuImageUrl: input.megaMenuImageUrl.trim(),
       seoTitle: input.seoTitle?.trim() || undefined,
       seoDescription: input.seoDescription?.trim() || undefined,
       subCategories: [],
