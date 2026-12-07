@@ -51,33 +51,35 @@
     <div class="flex items-center gap-3 sm:gap-4 shrink-0">
       <div class="flex items-center gap-2.5">
         <span class="w-8 h-8 rounded-full bg-primary/10 border border-gold-light/45 text-gold-dark text-xs font-semibold flex items-center justify-center shrink-0" aria-hidden="true">
-          AD
+          {{ userInitials }}
         </span>
 
         <div class="hidden sm:block leading-tight">
           <p class="text-xs font-semibold text-foreground">
-            Administrador
+            {{ userName }}
           </p>
           <p class="text-[11px] text-muted-foreground">
-            Curadoria
+            {{ userEmail }}
           </p>
         </div>
       </div>
 
       <Separator orientation="vertical" class="hidden sm:block h-6 bg-gold-light/30" />
 
-      <RouterLink class="inline-flex items-center gap-1.5 rounded-xl border border-gold-light/45 bg-background/85 px-3 py-1.5 text-xs font-semibold text-foreground/85 hover:border-gold-light hover:bg-surface/80 hover:text-gold-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" :to="{ name: 'login' }">
+      <button type="button" class="inline-flex items-center gap-1.5 rounded-xl border border-gold-light/45 bg-background/85 px-3 py-1.5 text-xs font-semibold text-foreground/85 hover:border-gold-light hover:bg-surface/80 hover:text-gold-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed" :disabled="isLoggingOut" @click="handleLogout">
         <LogOut class="size-3.5 text-gold-dark" aria-hidden="true" />
-        <span>Sair</span>
-      </RouterLink>
+        <span>{{ isLoggingOut ? 'Saindo...' : 'Sair' }}</span>
+      </button>
     </div>
   </header>
 </template>
 
 <script setup lang="ts">
-  import { computed } from 'vue';
+  import { computed, ref } from 'vue';
+  import { toast } from 'vue-sonner';
   import { LogOut, Menu } from '@lucide/vue';
-  import { RouterLink, useRoute } from 'vue-router';
+  import { RouterLink, useRoute, useRouter } from 'vue-router';
+  import { useAuthStore } from '@/stores/auth';
   import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@sagrada-familia/ui/breadcrumb';
   import { Separator } from '@sagrada-familia/ui/separator';
 
@@ -86,6 +88,24 @@
   }>();
 
   const route = useRoute();
+  const router = useRouter();
+  const auth = useAuthStore();
+
+  const isLoggingOut = ref( false );
+
+  const userName = computed( () => auth.user?.name || 'Administrador' );
+  const userEmail = computed( () => auth.user?.email || 'Curadoria' );
+
+  const userInitials = computed( () => {
+    const parts = userName.value.trim().split( /\s+/ ).filter( Boolean );
+    const first = parts[ 0 ];
+    const last = parts.length > 1 ? parts[ parts.length - 1 ] : undefined;
+    if ( first && last ) {
+      return `${ first.charAt( 0 ) }${ last.charAt( 0 ) }`.toUpperCase();
+    }
+
+    return ( first?.slice( 0, 2 ) || 'AD' ).toUpperCase();
+  } );
 
   const pageTitle = computed( () => {
     return typeof route.meta.title === 'string' ? route.meta.title : 'Visão Geral';
@@ -105,5 +125,21 @@
 
   const handleOpenMobileMenu = () => {
     emit( 'openMobileMenu' );
+  };
+
+  const handleLogout = async () => {
+    if ( isLoggingOut.value ) {
+      return;
+    }
+
+    isLoggingOut.value = true;
+    try {
+      await auth.logout();
+      await router.push( { name: 'login' } );
+    } catch {
+      toast.error( 'Não foi possível encerrar a sessão. Tente novamente.' );
+    } finally {
+      isLoggingOut.value = false;
+    }
   };
 </script>

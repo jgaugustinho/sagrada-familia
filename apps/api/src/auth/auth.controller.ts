@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
-import { ACCESS_TOKEN_COOKIE, ACCESS_TOKEN_TTL_SECONDS, accessTokenCookieOptions } from './auth.constants.js';
+import { ACCESS_TOKEN_COOKIE, REMEMBER_ME_TOKEN_TTL_SECONDS, accessTokenCookieOptions } from './auth.constants.js';
 import { AuthService } from './auth.service.js';
 import { JwtCookieGuard } from './jwt-cookie.guard.js';
 import type { AuthenticatedRequest } from './jwt-cookie.guard.js';
@@ -12,19 +12,22 @@ export class AuthController {
   @Post( 'login' )
   @HttpCode( 200 )
   async login(
-    @Body() body: { email?: unknown; password?: unknown },
+    @Body() body: { email?: unknown; password?: unknown; rememberMe?: unknown },
     @Res( { passthrough: true } ) res: Response
   ) {
     if ( typeof body?.email !== 'string' || typeof body?.password !== 'string' || !body.email || !body.password ) {
       throw new BadRequestException( 'Email and password are required' );
     }
 
-    const { token, user } = await this.auth.login( body.email, body.password );
+    const rememberMe = body.rememberMe === true;
+    const { token, user } = await this.auth.login( body.email, body.password, rememberMe );
 
-    res.cookie( ACCESS_TOKEN_COOKIE, token, {
-      ...accessTokenCookieOptions(),
-      maxAge: ACCESS_TOKEN_TTL_SECONDS * 1000
-    } );
+    // Omit maxAge when rememberMe is false so the browser stores a session cookie.
+    const cookieOptions = rememberMe
+      ? { ...accessTokenCookieOptions(), maxAge: REMEMBER_ME_TOKEN_TTL_SECONDS * 1000 }
+      : accessTokenCookieOptions();
+
+    res.cookie( ACCESS_TOKEN_COOKIE, token, cookieOptions );
 
     return user;
   }

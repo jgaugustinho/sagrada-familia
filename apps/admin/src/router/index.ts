@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
+import { useAuthStore } from '@/stores/auth';
 import DashboardLayout from '@/layouts/DashboardLayout.vue';
 import DashboardOverviewView from '@/views/DashboardOverviewView.vue';
 import CategoriesView from '@/views/CategoriesView.vue';
@@ -12,6 +13,8 @@ declare module 'vue-router' {
     title?: string;
     section?: string;
     activeNav?: string;
+    requiresAuth?: boolean;
+    guestOnly?: boolean;
     parentRoute?: {
       label: string;
       name: string;
@@ -30,11 +33,12 @@ const router = createRouter( {
       path: '/login',
       name: 'login',
       component: LoginView,
-      meta: { title: 'Entrar' }
+      meta: { title: 'Entrar', guestOnly: true }
     },
     {
       path: '/',
       component: DashboardLayout,
+      meta: { requiresAuth: true },
       children: [
         {
           path: 'dashboard',
@@ -134,8 +138,29 @@ const router = createRouter( {
   ]
 } );
 
-router.afterEach( ( to ) => {
-  const pageTitle = typeof to.meta.title === 'string' ? to.meta.title : '';
+router.beforeEach( async ( targetRoute ) => {
+  const auth = useAuthStore();
+
+  // Restore session once on initial page load before deciding route access.
+  if ( !auth.initialized ) {
+    await auth.fetchSession();
+  }
+
+  const requiresAuth = targetRoute.matched.some( ( record ) => record.meta.requiresAuth );
+  if ( requiresAuth && !auth.isAuthenticated ) {
+    return {
+      name: 'login',
+      query: targetRoute.fullPath !== '/dashboard' ? { redirect: targetRoute.fullPath } : undefined
+    };
+  }
+
+  if ( targetRoute.meta.guestOnly && auth.isAuthenticated ) {
+    return { name: 'dashboard' };
+  }
+} );
+
+router.afterEach( ( targetRoute ) => {
+  const pageTitle = typeof targetRoute.meta.title === 'string' ? targetRoute.meta.title : '';
   document.title = pageTitle ? `${ pageTitle } | Painel Sagrada Família` : 'Painel Sagrada Família';
 } );
 

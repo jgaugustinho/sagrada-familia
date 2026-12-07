@@ -141,9 +141,15 @@
                 </button>
               </div>
 
-              <Button type="submit" size="lg" class="group w-full h-11 rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold tracking-wide shadow-warm-sm btn-sheen cursor-pointer">
-                <span>Entrar</span>
-                <ArrowRight class="size-4 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
+              <div role="alert" class="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs sm:text-sm text-destructive" v-if="errorMessage">
+                <AlertCircle class="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{{ errorMessage }}</span>
+              </div>
+
+              <Button type="submit" size="lg" class="group w-full h-11 rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold tracking-wide shadow-warm-sm btn-sheen cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed" :disabled="isSubmitting">
+                <Loader2 class="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" v-if="isSubmitting" />
+                <span>{{ isSubmitting ? 'Entrando...' : 'Entrar' }}</span>
+                <ArrowRight class="size-4 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" v-if="!isSubmitting" />
               </Button>
             </form>
           </CardContent>
@@ -169,9 +175,11 @@
 </template>
 
 <script setup lang="ts">
-  import { ref } from 'vue';
-  import { ArrowRight, Eye, EyeOff, Lock, Mail, PackageCheck, ShieldCheck, Sparkles } from '@lucide/vue';
+  import { ref, watch } from 'vue';
+  import { toast } from 'vue-sonner';
+  import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, PackageCheck, ShieldCheck, Sparkles } from '@lucide/vue';
   import { useRouter } from 'vue-router';
+  import { useAuthStore } from '@/stores/auth';
   import { horizontal2dLogo, vertical3dLogo } from '@sagrada-familia/assets';
   import { Button } from '@sagrada-familia/ui/button';
   import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@sagrada-familia/ui/card';
@@ -179,15 +187,23 @@
   import { Input } from '@sagrada-familia/ui/input';
   import { Label } from '@sagrada-familia/ui/label';
   import { Separator } from '@sagrada-familia/ui/separator';
+  import axios from 'axios';
   import storefrontImage from '@/assets/storefront.jpg';
   import FolioCorners from '@/components/common/FolioCorners.vue';
 
   const router = useRouter();
+  const auth = useAuthStore();
 
   const email = ref( '' );
   const password = ref( '' );
   const rememberMe = ref( false );
   const showPassword = ref( false );
+  const errorMessage = ref( '' );
+  const isSubmitting = ref( false );
+
+  watch( [ email, password ], () => {
+    errorMessage.value = '';
+  } );
 
   const atelierPillars = [
     {
@@ -218,16 +234,50 @@
     showPassword.value = !showPassword.value;
   };
 
-  // Evaluation-mode login navigates directly to the dashboard without field validation
-  const handleSubmit = () => {
-    router.push( { name: 'dashboard' } );
+  const handleSubmit = async () => {
+    const trimmedEmail = email.value.trim();
+    if ( !trimmedEmail || !password.value ) {
+      errorMessage.value = 'Informe seu e-mail e senha.';
+      return;
+    }
+
+    isSubmitting.value = true;
+    errorMessage.value = '';
+
+    try {
+      await auth.login( trimmedEmail, password.value, rememberMe.value );
+
+      const rawRedirect = router.currentRoute.value.query.redirect;
+      const isSafeRedirect = typeof rawRedirect === 'string' && rawRedirect.startsWith( '/' ) && !rawRedirect.startsWith( '//' );
+      const redirect = isSafeRedirect ? rawRedirect : null;
+
+      await router.push( redirect ?? { name: 'dashboard' } );
+    } catch ( error ) {
+      if ( axios.isAxiosError( error ) ) {
+        if ( error.response?.status === 401 ) {
+          errorMessage.value = 'E-mail ou senha inválidos.';
+        } else if ( error.response?.status === 400 ) {
+          errorMessage.value = 'Informe um e-mail e senha válidos.';
+        } else {
+          errorMessage.value = 'Não foi possível conectar ao servidor. Tente novamente.';
+        }
+      } else {
+        errorMessage.value = 'Ocorreu um erro inesperado. Tente novamente.';
+      }
+    } finally {
+      isSubmitting.value = false;
+    }
   };
 
   const handleForgotPassword = () => {
-    // No-op until password recovery flow is implemented
+    toast.info( 'Recurso indisponível no momento', {
+      description: 'A recuperação de senha ainda está em desenvolvimento.'
+    } );
   };
 
   const handleAdminHelp = () => {
-    // No-op until support workflow is defined
+    toast.info( 'Recurso indisponível no momento', {
+      description: 'O canal de suporte ainda está em desenvolvimento.'
+    } );
   };
 </script>
