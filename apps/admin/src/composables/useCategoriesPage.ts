@@ -1,6 +1,6 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { PAGE_SIZE_OPTIONS, type PageSizeOption } from '@/components/table/types';
-import { useCatalogStore, type CategoryDeletionImpact, type CategoryDeletionSelection, type CategoryReassignmentTarget } from '@/composables/useCatalogStore';
+import { useCatalogStore, type CategoryDeletionImpact, type CategoryDeletionSelection } from '@/composables/useCatalogStore';
 import { usePersistedState } from '@/composables/usePersistedState';
 import { normalizeSearchText, slugifyText } from '@/data/catalog-taxonomy';
 import { CATEGORY_DESCRIPTION_MAX_LENGTH, CATEGORY_EYEBROW_MAX_LENGTH, CATEGORY_NAME_MAX_LENGTH, CATEGORY_SLUG_MAX_LENGTH, type AdminCategory, type AdminSubCategory } from '@/data/categories';
@@ -680,7 +680,7 @@ export const useCategoriesPage = () => {
     };
   };
 
-  const confirmDelete = ( reassignment?: CategoryReassignmentTarget ) => {
+  const confirmDelete = () => {
     if ( !deleteSelection.value ) {
       return null;
     }
@@ -692,7 +692,7 @@ export const useCategoriesPage = () => {
       ...impact.standaloneDeletedSubCategories.map( ( entry ) => entry.sub.id )
     ] );
 
-    const result = store.deleteCategoriesAndSubCategories( deleteSelection.value, reassignment );
+    const result = store.deleteCategoriesAndSubCategories( deleteSelection.value );
     if ( !result ) {
       return null;
     }

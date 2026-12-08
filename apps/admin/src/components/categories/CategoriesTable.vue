@@ -32,14 +32,15 @@
         <template v-if="entries.length > 0">
           <template v-for="entry in entries" :key="entry.category.id">
             <!-- Top-Level Category Row -->
-            <TableRow :data-state="isCategorySelected( entry.category.id ) ? 'selected' : undefined" :class="isEditingCategory( entry.category.id ) ? 'bg-primary/[0.06]' : ''">
-              <TableCell class="pl-4">
+            <TableRow :data-state="isCategorySelected( entry.category.id ) ? 'selected' : undefined" :class="isEditingCategory( entry.category.id ) ? 'bg-gold-bright/15 hover:bg-gold-bright/15' : ( entry.visibleSubCategories.length > 0 && isCategoryExpanded( entry ) ? 'bg-surface/35' : '' )">
+              <TableCell class="relative pl-4">
+                <span class="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-primary" aria-hidden="true" v-if="isEditingCategory( entry.category.id )" />
                 <Checkbox class="cursor-pointer" :aria-label="`Selecionar ${ entry.category.name }`" :model-value="isCategorySelected( entry.category.id )" @update:model-value="emit( 'toggleCategorySelection', entry.category.id )" />
               </TableCell>
 
               <TableCell class="min-w-[260px]">
                 <div class="flex items-center gap-2.5 min-w-0">
-                  <button type="button" class="inline-flex items-center justify-center size-7 rounded-lg text-muted-foreground hover:text-gold-dark hover:bg-surface transition-colors shrink-0 cursor-pointer" v-if="entry.visibleSubCategories.length > 0" :aria-expanded="isCategoryExpanded( entry )" :aria-label="`Alternar subcategorias de ${ entry.category.name }`" @click="emit( 'toggleExpand', entry.category.id )">
+                  <button type="button" class="inline-flex items-center justify-center size-7 rounded-lg text-muted-foreground hover:text-gold-dark hover:bg-surface transition-colors shrink-0 cursor-pointer" v-if="entry.visibleSubCategories.length > 0" :class="isCategoryExpanded( entry ) ? 'bg-surface text-gold-dark' : ''" :aria-expanded="isCategoryExpanded( entry )" :aria-label="`Alternar subcategorias de ${ entry.category.name }`" @click="emit( 'toggleExpand', entry.category.id )">
                     <ChevronRight class="size-4 transition-transform duration-150 motion-reduce:transition-none" aria-hidden="true" :class="isCategoryExpanded( entry ) ? 'rotate-90 text-gold-dark' : ''" />
                   </button>
 
@@ -125,18 +126,19 @@
 
             <!-- Expanded Subcategory Rows -->
             <template v-if="isCategoryExpanded( entry )">
-              <TableRow v-for="sub in entry.visibleSubCategories" :key="sub.id" :data-state="isSubCategorySelected( entry.category.id, sub.id ) ? 'selected' : undefined" :class="isEditingSubCategory( sub.id ) ? 'bg-primary/[0.08]' : 'bg-surface/35'">
-                <TableCell class="pl-4">
+              <TableRow class="group" v-for="sub in entry.visibleSubCategories" :key="sub.id" :data-state="isSubCategorySelected( entry.category.id, sub.id ) ? 'selected' : undefined" :class="isEditingSubCategory( sub.id ) ? 'bg-gold-bright/15 hover:bg-gold-bright/15' : ''">
+                <TableCell class="relative pl-4">
+                  <span class="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-primary" aria-hidden="true" v-if="isEditingSubCategory( sub.id )" />
                   <Checkbox class="cursor-pointer" :aria-label="`Selecionar subcategoria ${ sub.name }`" :disabled="isCategorySelected( entry.category.id )" :model-value="isSubCategorySelected( entry.category.id, sub.id )" @update:model-value="emit( 'toggleSubCategorySelection', entry.category.id, sub.id )" />
                 </TableCell>
 
                 <TableCell class="min-w-[260px]">
-                  <div class="flex items-center gap-2.5 pl-7 min-w-0">
-                    <CornerDownRight class="size-4 text-gold-dark/75 shrink-0" aria-hidden="true" />
+                  <div class="flex items-center gap-2.5 pl-10 min-w-0">
+                    <CornerDownRight class="size-4 text-gold-light shrink-0" aria-hidden="true" />
 
                     <div class="min-w-0 flex-1 space-y-0.5">
                       <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                        <button type="button" class="min-w-0 truncate text-left text-xs sm:text-sm font-medium text-foreground hover:text-gold-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm cursor-pointer" @click="emit( 'editSubCategory', entry.category, sub )">
+                        <button type="button" class="min-w-0 truncate text-left text-xs sm:text-sm font-normal hover:text-gold-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm cursor-pointer" :class="isEditingSubCategory( sub.id ) ? 'text-foreground font-medium' : 'text-foreground/75 group-hover:text-foreground'" @click="emit( 'editSubCategory', entry.category, sub )">
                           {{ sub.name }}
                         </button>
 
@@ -145,7 +147,7 @@
                         </Badge>
                       </div>
 
-                      <p class="font-mono text-[11px] text-muted-foreground truncate">
+                      <p class="font-mono text-[11px] text-muted-foreground/75 truncate">
                         /c/{{ entry.category.slug }}/{{ sub.slug }}
                       </p>
                     </div>

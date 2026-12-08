@@ -21,7 +21,7 @@
       </div>
     </div>
 
-    <CategoryDeleteDialog :open="deleteDialogOpen" :impact="deleteImpact" @update:open="deleteDialogOpen = $event" @confirm="handleConfirmDelete" />
+    <CategoryDeleteDialog :open="deleteDialogOpen" :impact="deleteImpact" :get-category-product-count="getCategoryProductCount" :get-sub-category-product-count="getSubCategoryProductCount" @update:open="deleteDialogOpen = $event" @confirm="handleConfirmDelete" />
   </div>
 </template>
 
@@ -36,7 +36,6 @@
   import CategoryFormCard from '@/components/categories/CategoryFormCard.vue';
   import PageHeader from '@/components/common/PageHeader.vue';
   import TablePaginationBar from '@/components/table/TablePaginationBar.vue';
-  import type { CategoryReassignmentTarget } from '@/composables/useCatalogStore';
   import { useCategoriesPage, type CategoryFormState } from '@/composables/useCategoriesPage';
   import type { AdminCategory, AdminSubCategory } from '@/data/categories';
 
@@ -96,8 +95,8 @@
     }
   };
 
-  const handleConfirmDelete = ( reassignment?: CategoryReassignmentTarget ) => {
-    const result = confirmDelete( reassignment );
+  const handleConfirmDelete = () => {
+    const result = confirmDelete();
     if ( !result ) {
       return;
     }
@@ -109,8 +108,8 @@
     if ( result.deletedSubCategoriesCount > 0 ) {
       parts.push( `${ result.deletedSubCategoriesCount } ${ result.deletedSubCategoriesCount === 1 ? 'subcategoria' : 'subcategorias' }` );
     }
-    if ( result.reassignedProductsCount > 0 ) {
-      parts.push( `${ result.reassignedProductsCount } ${ result.reassignedProductsCount === 1 ? 'produto reatribuído' : 'produtos reatribuídos' }` );
+    if ( result.deletedProductsCount > 0 ) {
+      parts.push( `${ result.deletedProductsCount } ${ result.deletedProductsCount === 1 ? 'produto excluído' : 'produtos excluídos' }` );
     }
 
     toast.success( 'Exclusão concluída', {

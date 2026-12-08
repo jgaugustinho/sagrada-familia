@@ -14,17 +14,9 @@ export interface CategoryDeletionImpact {
   deletedCategories: AdminCategory[];
   cascadedSubCategoriesCount: number;
   standaloneDeletedSubCategories: { parent: AdminCategory; sub: AdminSubCategory }[];
-  remainingCategories: AdminCategory[];
   exclusiveProducts: AdminProduct[];
   multiCategoryProducts: AdminProduct[];
   subcategoryOnlyAffectedProducts: AdminProduct[];
-  requiresReassignment: boolean;
-  cannotReassign: boolean;
-}
-
-export interface CategoryReassignmentTarget {
-  categorySlug: string;
-  subCategorySlug?: string;
 }
 
 // Module-level reactive catalog state shared across /produtos, /categorias, ProductQuickEditSheet, and ProductEditorView
@@ -943,8 +935,6 @@ export const useCatalogStore = () => {
       standaloneDeletedSubCategories.map( ( entry ) => `${ entry.parent.slug }:${ entry.sub.slug }` )
     );
 
-    const remainingCategories = categories.value.filter( ( category ) => !deletedCategoryIdSet.has( category.id ) );
-
     const exclusiveProducts: AdminProduct[] = [];
     const multiCategoryProducts: AdminProduct[] = [];
     const subcategoryOnlyAffectedProducts: AdminProduct[] = [];
@@ -978,52 +968,20 @@ export const useCatalogStore = () => {
       }
     }
 
-    const requiresReassignment = exclusiveProducts.length > 0;
-    const cannotReassign = requiresReassignment && remainingCategories.length === 0;
-
     return {
       deletedCategories,
       cascadedSubCategoriesCount,
       standaloneDeletedSubCategories,
-      remainingCategories,
       exclusiveProducts,
       multiCategoryProducts,
-      subcategoryOnlyAffectedProducts,
-      requiresReassignment,
-      cannotReassign
+      subcategoryOnlyAffectedProducts
     };
   };
 
   const deleteCategoriesAndSubCategories = (
-    selection: CategoryDeletionSelection,
-    reassignment?: CategoryReassignmentTarget
-  ): { deletedCategoriesCount: number; deletedSubCategoriesCount: number; reassignedProductsCount: number } | null => {
+    selection: CategoryDeletionSelection
+  ): { deletedCategoriesCount: number; deletedSubCategoriesCount: number; deletedProductsCount: number } => {
     const impact = analyzeCategoryDeletion( selection );
-    if ( impact.cannotReassign ) {
-      return null;
-    }
-
-    let destinationCategory: AdminCategory | undefined;
-    let destinationSubCategory: AdminSubCategory | undefined;
-
-    if ( impact.requiresReassignment ) {
-      if ( !reassignment?.categorySlug ) {
-        return null;
-      }
-
-      destinationCategory = impact.remainingCategories.find( ( category ) => category.slug === reassignment.categorySlug );
-      if ( !destinationCategory ) {
-        return null;
-      }
-
-      if ( reassignment.subCategorySlug ) {
-        const standaloneSubIdSet = new Set( impact.standaloneDeletedSubCategories.map( ( entry ) => entry.sub.id ) );
-        destinationSubCategory = destinationCategory.subCategories.find( ( sub ) => (
-          sub.slug === reassignment.subCategorySlug && !standaloneSubIdSet.has( sub.id )
-        ) );
-      }
-    }
-
     const nowIso = new Date().toISOString();
     const deletedCategoryIdSet = new Set( impact.deletedCategories.map( ( category ) => category.id ) );
     const deletedCategorySlugSet = new Set( impact.deletedCategories.map( ( category ) => category.slug ) );
@@ -1040,61 +998,48 @@ export const useCatalogStore = () => {
     const multiCategoryProductIdSet = new Set( impact.multiCategoryProducts.map( ( product ) => product.id ) );
     const subOnlyProductIdSet = new Set( impact.subcategoryOnlyAffectedProducts.map( ( product ) => product.id ) );
 
-    products.value = products.value.map( ( product ) => {
-      if ( exclusiveProductIdSet.has( product.id ) && destinationCategory ) {
-        const reassignedAssignment: ProductCategoryAssignment = {
-          categorySlug: destinationCategory.slug,
-          subCategorySlugs: destinationSubCategory ? [ destinationSubCategory.slug ] : [],
-          isPrimary: true,
-          primarySubCategorySlug: destinationSubCategory?.slug
-        };
+    products.value = products.value
+      .filter( ( product ) => !exclusiveProductIdSet.has( product.id ) )
+      .map( ( product ) => {
+        if ( multiCategoryProductIdSet.has( product.id ) || subOnlyProductIdSet.has( product.id ) ) {
+          const cleanedAssignments: ProductCategoryAssignment[] = product.categories
+            .filter( ( assignment ) => !deletedCategorySlugSet.has( assignment.categorySlug ) )
+            .map( ( assignment ) => {
+              const removedSubs = standaloneSubMap.get( assignment.categorySlug );
+              if ( !removedSubs || removedSubs.size === 0 ) {
+                return { ...assignment, subCategorySlugs: [ ...assignment.subCategorySlugs ] };
+              }
 
-        return {
-          ...product,
-          categories: [ reassignedAssignment ],
-          updatedAt: nowIso
-        };
-      }
+              const nextSubs = assignment.subCategorySlugs.filter( ( slug ) => !removedSubs.has( slug ) );
+              const nextPrimarySub = assignment.primarySubCategorySlug && removedSubs.has( assignment.primarySubCategorySlug )
+                ? nextSubs[ 0 ]
+                : assignment.primarySubCategorySlug;
 
-      if ( multiCategoryProductIdSet.has( product.id ) || subOnlyProductIdSet.has( product.id ) ) {
-        const cleanedAssignments: ProductCategoryAssignment[] = product.categories
-          .filter( ( assignment ) => !deletedCategorySlugSet.has( assignment.categorySlug ) )
-          .map( ( assignment ) => {
-            const removedSubs = standaloneSubMap.get( assignment.categorySlug );
-            if ( !removedSubs || removedSubs.size === 0 ) {
-              return { ...assignment, subCategorySlugs: [ ...assignment.subCategorySlugs ] };
-            }
+              return {
+                ...assignment,
+                subCategorySlugs: nextSubs,
+                primarySubCategorySlug: nextPrimarySub
+              };
+            } );
 
-            const nextSubs = assignment.subCategorySlugs.filter( ( slug ) => !removedSubs.has( slug ) );
-            const nextPrimarySub = assignment.primarySubCategorySlug && removedSubs.has( assignment.primarySubCategorySlug )
-              ? nextSubs[ 0 ]
-              : assignment.primarySubCategorySlug;
-
-            return {
-              ...assignment,
-              subCategorySlugs: nextSubs,
-              primarySubCategorySlug: nextPrimarySub
+          if ( cleanedAssignments.length > 0 && !cleanedAssignments.some( ( item ) => item.isPrimary ) ) {
+            const first = cleanedAssignments[ 0 ]!;
+            cleanedAssignments[ 0 ] = {
+              ...first,
+              isPrimary: true,
+              primarySubCategorySlug: first.primarySubCategorySlug ?? first.subCategorySlugs[ 0 ]
             };
-          } );
+          }
 
-        if ( cleanedAssignments.length > 0 && !cleanedAssignments.some( ( item ) => item.isPrimary ) ) {
-          const first = cleanedAssignments[ 0 ]!;
-          cleanedAssignments[ 0 ] = {
-            ...first,
-            isPrimary: true,
-            primarySubCategorySlug: first.primarySubCategorySlug ?? first.subCategorySlugs[ 0 ]
+          return {
+            ...product,
+            categories: cleanedAssignments,
+            updatedAt: nowIso
           };
         }
 
-        return {
-          ...product,
-          categories: cleanedAssignments,
-          updatedAt: nowIso
-        };
-      }
-
-      return product;
-    } );
+        return product;
+      } );
 
     categories.value = categories.value
       .filter( ( category ) => !deletedCategoryIdSet.has( category.id ) )
@@ -1114,49 +1059,9 @@ export const useCatalogStore = () => {
     return {
       deletedCategoriesCount: impact.deletedCategories.length,
       deletedSubCategoriesCount: impact.cascadedSubCategoriesCount + impact.standaloneDeletedSubCategories.length,
-      reassignedProductsCount: impact.exclusiveProducts.length
+      deletedProductsCount: impact.exclusiveProducts.length
     };
   };
 
-  return {
-    products,
-    categories,
-    tags,
-    attributes,
-    getProductById,
-    getTagById,
-    getAttributeById,
-    getCategoryById,
-    getCategoryBySlug,
-    getSubCategoryById,
-    getSubCategoryBySlug,
-    isSlugAvailable,
-    isSkuAvailable,
-    isCategorySlugAvailable,
-    isSubCategorySlugAvailable,
-    getCategoryProductCount,
-    getSubCategoryProductCount,
-    generateUniqueSlug,
-    generateSkuBasePrefix,
-    generateNextSimpleSku,
-    generateVariantSku,
-    createProduct,
-    updateProduct,
-    patchProduct,
-    duplicateProductFromDraft,
-    duplicateProductById,
-    deleteProduct,
-    deleteProductsByIds,
-    createTag,
-    createAttribute,
-    addAttributeValue,
-    createCategory,
-    createSubCategory,
-    updateCategory,
-    updateSubCategory,
-    promoteSubCategoryToCategory,
-    demoteCategoryToSubCategory,
-    analyzeCategoryDeletion,
-    deleteCategoriesAndSubCategories
-  };
+  return { products, categories, tags, attributes, getProductById, getTagById, getAttributeById, getCategoryById, getCategoryBySlug, getSubCategoryById, getSubCategoryBySlug, isSlugAvailable, isSkuAvailable, isCategorySlugAvailable, isSubCategorySlugAvailable, getCategoryProductCount, getSubCategoryProductCount, generateUniqueSlug, generateSkuBasePrefix, generateNextSimpleSku, generateVariantSku, createProduct, updateProduct, patchProduct, duplicateProductFromDraft, duplicateProductById, deleteProduct, deleteProductsByIds, createTag, createAttribute, addAttributeValue, createCategory, createSubCategory, updateCategory, updateSubCategory, promoteSubCategoryToCategory, demoteCategoryToSubCategory, analyzeCategoryDeletion, deleteCategoriesAndSubCategories };
 };
