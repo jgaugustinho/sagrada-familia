@@ -4,16 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "npm run build -w @sagrada-familia/contracts",
     "dev": "vite",
+    "prebuild": "npm run build -w @sagrada-familia/contracts",
     "build": "run-p type-check \"build-only {@}\" --",
     "preview": "vite preview",
     "build-only": "vite build",
+    "pretype-check": "npm run build -w @sagrada-familia/contracts",
     "type-check": "vue-tsc --build",
     "lint": "eslint ."
   },
   "dependencies": {
     "@lucide/vue": "^1.71.0",
     "@sagrada-familia/assets": "*",
+    "@sagrada-familia/contracts": "*",
     "@sagrada-familia/ui": "*",
     "@tiptap/extension-placeholder": "^3.35.1",
     "@tiptap/extension-text-align": "^3.35.1",

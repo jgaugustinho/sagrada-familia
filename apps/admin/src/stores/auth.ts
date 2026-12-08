@@ -1,12 +1,7 @@
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 import { api } from '@/lib/api';
-
-export interface AuthUser {
-  id: number;
-  email: string;
-  name: string;
-}
+import type { AuthUser } from '@sagrada-familia/contracts';
 
 export const useAuthStore = defineStore( 'auth', () => {
   const user = ref<AuthUser | null>( null );

@@ -90,7 +90,7 @@
 
               <TableCell class="text-center whitespace-nowrap tabular-nums">
                 <span class="text-xs sm:text-sm font-semibold text-foreground">
-                  {{ getCategoryProductCount( entry.category.slug ) }}
+                  {{ entry.category.productCount }}
                 </span>
               </TableCell>
 
@@ -160,7 +160,7 @@
 
                 <TableCell class="text-center whitespace-nowrap tabular-nums">
                   <span class="text-xs font-medium text-muted-foreground">
-                    {{ getSubCategoryProductCount( entry.category.slug, sub.slug ) }}
+                    {{ sub.productCount }}
                   </span>
                 </TableCell>
 
@@ -191,6 +191,12 @@
             </template>
           </template>
         </template>
+
+        <TableEmpty :colspan="5" v-else-if="isLoading">
+          <div class="py-10 text-center text-xs text-muted-foreground">
+            Carregando categorias...
+          </div>
+        </TableEmpty>
 
         <TableEmpty :colspan="5" v-else>
           <Empty class="w-full max-w-md border-none bg-transparent py-8">
@@ -229,39 +235,38 @@
   import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
   import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@/components/ui/table';
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+  import type { CategoryDto, SubCategoryDto } from '@sagrada-familia/contracts';
   import type { CategoryEditingTarget, FilteredCategoryEntry } from '@/composables/useCategoriesPage';
-  import type { AdminCategory, AdminSubCategory } from '@/data/categories';
 
   const props = defineProps<{
     entries: FilteredCategoryEntry[];
     hasSearchQuery: boolean;
     editingTarget: CategoryEditingTarget | null;
     pageSelectionState: boolean | 'indeterminate';
+    isLoading?: boolean;
     isCategoryExpanded: ( entry: FilteredCategoryEntry ) => boolean;
-    isCategorySelected: ( categoryId: string ) => boolean;
-    isSubCategorySelected: ( parentId: string, subId: string ) => boolean;
-    getCategoryProductCount: ( categorySlug: string ) => number;
-    getSubCategoryProductCount: ( categorySlug: string, subCategorySlug: string ) => number;
+    isCategorySelected: ( categoryId: number ) => boolean;
+    isSubCategorySelected: ( parentId: number, subId: number ) => boolean;
   }>();
 
   const emit = defineEmits<{
-    toggleExpand: [ categoryId: string ];
+    toggleExpand: [ categoryId: number ];
     togglePageSelection: [];
-    toggleCategorySelection: [ categoryId: string ];
-    toggleSubCategorySelection: [ parentId: string, subId: string ];
-    editCategory: [ category: AdminCategory ];
-    editSubCategory: [ parent: AdminCategory, sub: AdminSubCategory ];
-    createSubCategory: [ parentId: string ];
-    deleteCategory: [ categoryId: string ];
-    deleteSubCategory: [ subId: string ];
+    toggleCategorySelection: [ categoryId: number ];
+    toggleSubCategorySelection: [ parentId: number, subId: number ];
+    editCategory: [ category: CategoryDto ];
+    editSubCategory: [ parent: CategoryDto, sub: SubCategoryDto ];
+    createSubCategory: [ parentId: number ];
+    deleteCategory: [ categoryId: number ];
+    deleteSubCategory: [ subId: number ];
     clearSearch: [];
   }>();
 
-  const isEditingCategory = ( categoryId: string ): boolean => {
+  const isEditingCategory = ( categoryId: number ): boolean => {
     return props.editingTarget?.type === 'category' && props.editingTarget.id === categoryId;
   };
 
-  const isEditingSubCategory = ( subId: string ): boolean => {
+  const isEditingSubCategory = ( subId: number ): boolean => {
     return props.editingTarget?.type === 'subcategory' && props.editingTarget.id === subId;
   };
 </script>

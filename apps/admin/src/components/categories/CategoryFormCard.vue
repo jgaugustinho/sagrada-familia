@@ -16,7 +16,7 @@
           Editando
         </Badge>
 
-        <button type="button" class="text-xs font-semibold text-background/80 hover:text-gold-bright transition-colors cursor-pointer" @click="emit( 'cancelEdit' )">
+        <button type="button" class="text-xs font-semibold text-background/80 hover:text-gold-bright transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" :disabled="isSubmitting" @click="emit( 'cancelEdit' )">
           Cancelar
         </button>
       </div>
@@ -41,7 +41,7 @@
                   Nenhuma (Categoria principal)
                 </SelectItem>
 
-                <SelectItem v-for="parent in parentOptions" :key="parent.id" :value="parent.id">
+                <SelectItem v-for="parent in parentOptions" :key="parent.id" :value="String( parent.id )">
                   {{ parent.name }}
                 </SelectItem>
               </SelectGroup>
@@ -168,13 +168,13 @@
       </CardContent>
 
       <CardFooter class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 border-t border-gold-light/20 bg-surface/40 px-5 py-3.5">
-        <Button type="button" variant="outline" class="rounded-xl border-gold-light/55 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" @click="handleSecondaryAction">
+        <Button type="button" variant="outline" class="rounded-xl border-gold-light/55 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" :disabled="isSubmitting" @click="handleSecondaryAction">
           {{ mode === 'edit' ? 'Cancelar edição' : 'Limpar campos' }}
         </Button>
 
-        <Button type="submit" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm btn-sheen cursor-pointer">
+        <Button type="submit" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm btn-sheen cursor-pointer" :disabled="isSubmitting">
           <component class="size-4" aria-hidden="true" :is="mode === 'edit' ? Save : Plus" />
-          <span>{{ submitLabel }}</span>
+          <span>{{ isSubmitting ? 'Salvando...' : submitLabel }}</span>
         </Button>
       </CardFooter>
     </form>
@@ -195,7 +195,7 @@
   import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
   import { Textarea } from '@/components/ui/textarea';
   import type { CategoryFormMode, CategoryFormState } from '@/composables/useCategoriesPage';
-  import { CATEGORY_DESCRIPTION_MAX_LENGTH, CATEGORY_EYEBROW_MAX_LENGTH, CATEGORY_NAME_MAX_LENGTH, CATEGORY_SLUG_MAX_LENGTH, type AdminCategory } from '@/data/categories';
+  import { CATEGORY_DESCRIPTION_MAX_LENGTH, CATEGORY_EYEBROW_MAX_LENGTH, CATEGORY_NAME_MAX_LENGTH, CATEGORY_SLUG_MAX_LENGTH, type CategoryDto } from '@sagrada-familia/contracts';
 
   const NONE_PARENT_VALUE = '__none__';
 
@@ -205,13 +205,14 @@
     isSlugManual: boolean;
     isTopLevel: boolean;
     canChangeParent: boolean;
-    parentOptions: AdminCategory[];
-    parentCategory: AdminCategory | null;
+    parentOptions: CategoryDto[];
+    parentCategory: CategoryDto | null;
     errors: Record<string, string>;
+    isSubmitting?: boolean;
   }>();
 
   const emit = defineEmits<{
-    'update:field': [ field: keyof CategoryFormState, value: string | null ];
+    'update:field': [ field: keyof CategoryFormState, value: string | number | null ];
     updateSlugManual: [ value: string ];
     regenerateSlug: [];
     submit: [];
@@ -220,7 +221,7 @@
   }>();
 
   const parentSelectValue = computed<string>( () => {
-    return props.form.parentId ?? NONE_PARENT_VALUE;
+    return props.form.parentId === null ? NONE_PARENT_VALUE : String( props.form.parentId );
   } );
 
   const headerTitle = computed<string>( () => {
@@ -256,7 +257,15 @@
       return;
     }
 
-    emit( 'update:field', 'parentId', value === NONE_PARENT_VALUE ? null : value );
+    if ( value === NONE_PARENT_VALUE ) {
+      emit( 'update:field', 'parentId', null );
+      return;
+    }
+
+    const parsed = Number( value );
+    if ( Number.isInteger( parsed ) && parsed > 0 ) {
+      emit( 'update:field', 'parentId', parsed );
+    }
   };
 
   const handleSecondaryAction = () => {

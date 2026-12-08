@@ -7,8 +7,6 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ACCESS_TOKEN_COOKIE } from './auth.constants.js';
 import { IS_PUBLIC_KEY } from './public.decorator.js';
 
-export type { AuthUser };
-
 export type AuthenticatedRequest = Request & { user: AuthUser };
 
 @Injectable()

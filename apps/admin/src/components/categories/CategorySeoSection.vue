@@ -106,7 +106,7 @@
   import { Label } from '@sagrada-familia/ui/label';
   import { Textarea } from '@/components/ui/textarea';
   import { usePersistedState } from '@/composables/usePersistedState';
-  import { CATEGORY_SEO_DESCRIPTION_RECOMMENDED_LENGTH, CATEGORY_SEO_TITLE_RECOMMENDED_LENGTH } from '@/data/categories';
+  import { CATEGORY_SEO_DESCRIPTION_RECOMMENDED_LENGTH, CATEGORY_SEO_TITLE_RECOMMENDED_LENGTH } from '@sagrada-familia/contracts';
 
   const props = defineProps<{
     fallbackName: string;

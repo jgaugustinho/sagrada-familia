@@ -1,6 +1,18 @@
 <template>
   <Dialog :open="open" @update:open="handleOpenUpdate">
-    <DialogContent class="sm:max-w-lg" v-if="impact">
+    <DialogContent class="sm:max-w-lg" v-if="isLoading">
+      <DialogHeader class="pr-8">
+        <DialogTitle>
+          Verificando impacto da exclusão...
+        </DialogTitle>
+
+        <DialogDescription>
+          Aguarde enquanto conferimos os produtos vinculados a esta seleção.
+        </DialogDescription>
+      </DialogHeader>
+    </DialogContent>
+
+    <DialogContent class="sm:max-w-lg" v-else-if="impact">
       <DialogHeader class="pr-8">
         <DialogTitle>
           {{ dialogTitle }}
@@ -28,7 +40,7 @@
             <li class="flex items-center justify-between gap-2" v-for="category in impact.deletedCategories" :key="category.id">
               <span class="font-semibold truncate">{{ category.name }}</span>
               <span class="text-muted-foreground shrink-0 tabular-nums">
-                {{ formatCategoryMeta( category.subCategories.length, getCategoryProductCount( category.slug ) ) }}
+                {{ formatCategoryMeta( category.subCategories.length, category.productCount ) }}
               </span>
             </li>
 
@@ -38,63 +50,63 @@
                 <strong class="font-semibold">{{ entry.sub.name }}</strong>
               </span>
               <span class="text-muted-foreground shrink-0 tabular-nums">
-                Subcategoria &bull; {{ formatProductCount( getSubCategoryProductCount( entry.parent.slug, entry.sub.slug ) ) }}
+                Subcategoria &bull; {{ formatProductCount( entry.sub.productCount ) }}
               </span>
             </li>
           </ul>
         </div>
 
         <!-- Exclusive Products Warning -->
-        <div class="rounded-xl border border-destructive/40 bg-destructive/10 p-3.5 flex items-start gap-2.5 text-xs text-destructive" v-if="impact.exclusiveProducts.length > 0">
+        <div class="rounded-xl border border-destructive/40 bg-destructive/10 p-3.5 flex items-start gap-2.5 text-xs text-destructive" v-if="impact.impact.exclusiveProductsCount > 0">
           <AlertTriangle class="size-4 shrink-0 mt-0.5" aria-hidden="true" />
 
           <div class="space-y-1 min-w-0">
             <p class="font-semibold">
-              <span class="tabular-nums">{{ impact.exclusiveProducts.length }}</span>
-              {{ impact.exclusiveProducts.length === 1 ? 'produto possui esta categoria como única vinculada' : 'produtos possuem estas categorias como únicas vinculadas' }}
+              <span class="tabular-nums">{{ impact.impact.exclusiveProductsCount }}</span>
+              {{ impact.impact.exclusiveProductsCount === 1 ? 'produto possui esta categoria como única vinculada' : 'produtos possuem estas categorias como únicas vinculadas' }}
             </p>
 
             <p class="leading-relaxed">
-              {{ impact.exclusiveProducts.length === 1 ? 'Este produto também será excluído permanentemente ao confirmar.' : 'Esses produtos também serão excluídos permanentemente ao confirmar.' }}
+              {{ impact.impact.exclusiveProductsCount === 1 ? 'Este produto também será excluído permanentemente ao confirmar.' : 'Esses produtos também serão excluídos permanentemente ao confirmar.' }}
             </p>
 
             <ul class="pt-1 space-y-0.5 text-[11px] opacity-90">
-              <li class="truncate" v-for="prod in previewExclusiveProducts" :key="prod.id">
+              <li class="truncate" v-for="prod in impact.impact.exclusiveProductsPreview" :key="prod.id">
                 &bull; {{ prod.name }}
               </li>
-              <li class="font-medium" v-if="impact.exclusiveProducts.length > 3">
-                + {{ impact.exclusiveProducts.length - 3 }} outros produtos
+              <li class="font-medium" v-if="impact.impact.exclusiveProductsCount > 3">
+                + {{ impact.impact.exclusiveProductsCount - 3 }} outros produtos
               </li>
             </ul>
           </div>
         </div>
 
         <!-- Multi-Category Living Products Notice -->
-        <div class="rounded-xl border border-gold-light/35 bg-surface/40 p-3 flex items-start gap-2.5 text-xs text-muted-foreground" v-if="impact.multiCategoryProducts.length > 0">
+        <div class="rounded-xl border border-gold-light/35 bg-surface/40 p-3 flex items-start gap-2.5 text-xs text-muted-foreground" v-if="impact.impact.multiCategoryProductsCount > 0">
           <Info class="size-4 text-gold-dark shrink-0 mt-0.5" aria-hidden="true" />
           <p class="leading-relaxed">
-            <strong class="font-semibold text-foreground tabular-nums">{{ impact.multiCategoryProducts.length }}</strong>
-            {{ impact.multiCategoryProducts.length === 1 ? 'produto também está vinculado a outras categorias ativas e permanecerá' : 'produtos também estão vinculados a outras categorias ativas e permanecerão' }} automaticamente nelas.
+            <strong class="font-semibold text-foreground tabular-nums">{{ impact.impact.multiCategoryProductsCount }}</strong>
+            {{ impact.impact.multiCategoryProductsCount === 1 ? 'produto também está vinculado a outras categorias ativas e permanecerá' : 'produtos também estão vinculados a outras categorias ativas e permanecerão' }} automaticamente nelas.
           </p>
         </div>
 
         <!-- Subcategory-Only Affected Products Notice -->
-        <div class="rounded-xl border border-gold-light/35 bg-surface/40 p-3 flex items-start gap-2.5 text-xs text-muted-foreground" v-if="impact.subcategoryOnlyAffectedProducts.length > 0">
+        <div class="rounded-xl border border-gold-light/35 bg-surface/40 p-3 flex items-start gap-2.5 text-xs text-muted-foreground" v-if="impact.impact.subcategoryOnlyAffectedProductsCount > 0">
           <Info class="size-4 text-gold-dark shrink-0 mt-0.5" aria-hidden="true" />
           <p class="leading-relaxed">
-            <strong class="font-semibold text-foreground tabular-nums">{{ impact.subcategoryOnlyAffectedProducts.length }}</strong>
-            {{ impact.subcategoryOnlyAffectedProducts.length === 1 ? 'produto vinculado apenas à subcategoria removida continuará' : 'produtos vinculados apenas à subcategoria removida continuarão' }} na categoria principal correspondente.
+            <strong class="font-semibold text-foreground tabular-nums">{{ impact.impact.subcategoryOnlyAffectedProductsCount }}</strong>
+            {{ impact.impact.subcategoryOnlyAffectedProductsCount === 1 ? 'produto vinculado apenas à subcategoria removida continuará' : 'produtos vinculados apenas à subcategoria removida continuarão' }} na categoria principal correspondente.
           </p>
         </div>
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="outline" class="rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" @click="closeDialog">
+        <Button type="button" variant="outline" class="rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" :disabled="isDeleting" @click="closeDialog">
           Cancelar
         </Button>
 
-        <Button type="button" variant="destructive" class="rounded-xl font-semibold shadow-warm-sm cursor-pointer" @click="handleConfirm">
-          Excluir
+        <Button type="button" variant="destructive" class="rounded-xl font-semibold shadow-warm-sm cursor-pointer" :disabled="isDeleting" @click="handleConfirm">
+          {{ isDeleting ? 'Excluindo...' : 'Excluir' }}
         </Button>
       </DialogFooter>
     </DialogContent>
@@ -106,13 +118,13 @@
   import { AlertTriangle, Info } from '@lucide/vue';
   import { Button } from '@sagrada-familia/ui/button';
   import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-  import type { CategoryDeletionImpact } from '@/composables/useCatalogStore';
+  import type { CategoryDeleteDialogImpact } from '@/composables/useCategoriesPage';
 
   const props = defineProps<{
     open: boolean;
-    impact: CategoryDeletionImpact | null;
-    getCategoryProductCount: ( categorySlug: string ) => number;
-    getSubCategoryProductCount: ( categorySlug: string, subCategorySlug: string ) => number;
+    impact: CategoryDeleteDialogImpact | null;
+    isLoading?: boolean;
+    isDeleting?: boolean;
   }>();
 
   const emit = defineEmits<{
@@ -134,9 +146,9 @@
     }
 
     return (
-      props.impact.exclusiveProducts.length
-      + props.impact.multiCategoryProducts.length
-      + props.impact.subcategoryOnlyAffectedProducts.length
+      props.impact.impact.exclusiveProductsCount
+      + props.impact.impact.multiCategoryProductsCount
+      + props.impact.impact.subcategoryOnlyAffectedProductsCount
     );
   } );
 
@@ -153,10 +165,6 @@
     const subLabel = `${ subCategoriesCount } ${ subCategoriesCount === 1 ? 'subcategoria' : 'subcategorias' }`;
     return `${ subLabel } • ${ productLabel }`;
   };
-
-  const previewExclusiveProducts = computed( () => {
-    return props.impact?.exclusiveProducts.slice( 0, 3 ) ?? [];
-  } );
 
   const dialogTitle = computed<string>( () => {
     if ( !props.impact ) {
@@ -183,21 +191,24 @@
       return '';
     }
 
-    if ( props.impact.cascadedSubCategoriesCount > 0 ) {
-      return `Esta ação é permanente e também removerá ${ props.impact.cascadedSubCategoriesCount } ${ props.impact.cascadedSubCategoriesCount === 1 ? 'subcategoria vinculada' : 'subcategorias vinculadas' }.`;
+    const cascaded = props.impact.impact.cascadedSubCategoriesCount;
+    if ( cascaded > 0 ) {
+      return `Esta ação é permanente e também removerá ${ cascaded } ${ cascaded === 1 ? 'subcategoria vinculada' : 'subcategorias vinculadas' }.`;
     }
 
     return 'Esta ação é permanente e não poderá ser desfeita.';
   } );
 
   const handleOpenUpdate = ( nextOpen: boolean ) => {
-    if ( !nextOpen ) {
+    if ( !nextOpen && !props.isDeleting ) {
       emit( 'update:open', false );
     }
   };
 
   const closeDialog = () => {
-    emit( 'update:open', false );
+    if ( !props.isDeleting ) {
+      emit( 'update:open', false );
+    }
   };
 
   const handleConfirm = () => {

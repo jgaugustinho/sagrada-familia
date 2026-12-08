@@ -1,20 +1,21 @@
+import axios from 'axios';
 import { computed, reactive, ref, watch } from 'vue';
 import { PAGE_SIZE_OPTIONS, type PageSizeOption } from '@/components/table/types';
-import { useCatalogStore, type CategoryDeletionImpact, type CategoryDeletionSelection } from '@/composables/useCatalogStore';
 import { usePersistedState } from '@/composables/usePersistedState';
 import { normalizeSearchText, slugifyText } from '@/data/catalog-taxonomy';
-import { CATEGORY_DESCRIPTION_MAX_LENGTH, CATEGORY_EYEBROW_MAX_LENGTH, CATEGORY_NAME_MAX_LENGTH, CATEGORY_SLUG_MAX_LENGTH, type AdminCategory, type AdminSubCategory } from '@/data/categories';
+import { analyzeCategoryDeletionApi, createCategoryApi, createSubCategoryApi, deleteCategoriesApi, demoteCategoryApi, fetchCategoriesApi, promoteSubCategoryApi, updateCategoryApi, updateSubCategoryApi } from '@/lib/categories-api';
+import { CATEGORY_DESCRIPTION_MAX_LENGTH, CATEGORY_EYEBROW_MAX_LENGTH, CATEGORY_NAME_MAX_LENGTH, CATEGORY_SLUG_MAX_LENGTH, CATEGORY_SLUG_REGEX, type CategoryDeletionImpactDto, type CategoryDeletionSelection, type CategoryDto, type DeleteCategoriesResultDto, type SubCategoryDto } from '@sagrada-familia/contracts';
 
 export type CategoryFormMode = 'create' | 'edit';
 
 export interface CategoryEditingTarget {
   type: 'category' | 'subcategory';
-  id: string;
-  parentId: string | null;
+  id: number;
+  parentId: number | null;
 }
 
 export interface CategoryFormState {
-  parentId: string | null;
+  parentId: number | null;
   name: string;
   slug: string;
   eyebrow: string;
@@ -24,25 +25,36 @@ export interface CategoryFormState {
 }
 
 export interface FilteredCategoryEntry {
-  category: AdminCategory;
-  visibleSubCategories: AdminSubCategory[];
+  category: CategoryDto;
+  visibleSubCategories: SubCategoryDto[];
   matchedViaChild: boolean;
+}
+
+export interface CategoryDeleteDialogImpact {
+  deletedCategories: CategoryDto[];
+  standaloneDeletedSubCategories: { parent: CategoryDto; sub: SubCategoryDto }[];
+  impact: CategoryDeletionImpactDto;
 }
 
 export interface CategoryFormSubmitResult {
   ok: boolean;
+  validationFailed?: boolean;
+  refreshFailed?: boolean;
+  errorMessage?: string;
   action?: 'created-category' | 'created-subcategory' | 'updated-category' | 'updated-subcategory' | 'promoted' | 'demoted';
   itemName?: string;
   parentName?: string;
 }
 
-const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export interface ConfirmDeleteResult extends DeleteCategoriesResultDto {
+  refreshFailed: boolean;
+}
 
 const clampSlug = ( value: string ): string => {
   return slugifyText( value ).slice( 0, CATEGORY_SLUG_MAX_LENGTH ).replace( /-+$/, '' );
 };
 
-const createEmptyFormState = ( parentId: string | null = null ): CategoryFormState => ( {
+const createEmptyFormState = ( parentId: number | null = null ): CategoryFormState => ( {
   parentId,
   name: '',
   slug: '',
@@ -52,9 +64,27 @@ const createEmptyFormState = ( parentId: string | null = null ): CategoryFormSta
   seoDescription: ''
 } );
 
+const extractApiErrorMessage = ( error: unknown, fallback: string ): string => {
+  if ( axios.isAxiosError( error ) ) {
+    const data = error.response?.data as { message?: string | string[] } | undefined;
+    if ( Array.isArray( data?.message ) && data.message.length > 0 ) {
+      return data.message[ 0 ] ?? fallback;
+    }
+    if ( typeof data?.message === 'string' && data.message.trim().length > 0 ) {
+      return data.message;
+    }
+  }
+
+  return fallback;
+};
+
 export const useCategoriesPage = () => {
-  const store = useCatalogStore();
-  const { categories } = store;
+  // Server-backed categories state (local to /categorias)
+  const categories = ref<CategoryDto[]>( [] );
+  const isLoading = ref<boolean>( false );
+  const isSubmitting = ref<boolean>( false );
+  const isAnalyzingDelete = ref<boolean>( false );
+  const isDeleting = ref<boolean>( false );
 
   // Form state
   const mode = ref<CategoryFormMode>( 'create' );
@@ -66,7 +96,7 @@ export const useCategoriesPage = () => {
 
   // Table search, expansion & pagination state
   const searchQuery = ref<string>( '' );
-  const expandedCategoryIds = ref<string[]>( [] );
+  const expandedCategoryIds = ref<number[]>( [] );
   const page = ref<number>( 1 );
   const pageSize = usePersistedState<PageSizeOption>( 'sf_admin_categories_page_size', 10 );
   if ( !PAGE_SIZE_OPTIONS.includes( pageSize.value ) ) {
@@ -74,30 +104,114 @@ export const useCategoriesPage = () => {
   }
 
   // Bulk selection & delete modal state
-  const selectedCategoryIds = ref<Set<string>>( new Set() );
-  const selectedSubCategoryIds = ref<Set<string>>( new Set() );
+  const selectedCategoryIds = ref<Set<number>>( new Set() );
+  const selectedSubCategoryIds = ref<Set<number>>( new Set() );
   const deleteSelection = ref<CategoryDeletionSelection | null>( null );
+  const deleteImpactData = ref<CategoryDeletionImpactDto | null>( null );
+  let deleteImpactRequestId = 0;
+
+  const getCategoryById = ( id: number ): CategoryDto | undefined => {
+    return categories.value.find( ( category ) => category.id === id );
+  };
+
+  const getSubCategoryById = ( subId: number ): { parent: CategoryDto; sub: SubCategoryDto } | undefined => {
+    for ( const parent of categories.value ) {
+      const found = parent.subCategories.find( ( sub ) => sub.id === subId );
+      if ( found ) {
+        return { parent, sub: found };
+      }
+    }
+
+    return undefined;
+  };
+
+  const isCategorySlugAvailable = ( slug: string, excludeCategoryId?: number ): boolean => {
+    const normalized = slugifyText( slug );
+    if ( !normalized ) {
+      return false;
+    }
+
+    return !categories.value.some( ( category ) => (
+      category.id !== excludeCategoryId && category.slug.toLowerCase() === normalized
+    ) );
+  };
+
+  const isSubCategorySlugAvailable = (
+    parentId: number,
+    slug: string,
+    excludeSubCategoryId?: number
+  ): boolean => {
+    const normalized = slugifyText( slug );
+    const parent = getCategoryById( parentId );
+    if ( !normalized || !parent ) {
+      return false;
+    }
+
+    return !parent.subCategories.some( ( sub ) => (
+      sub.id !== excludeSubCategoryId && sub.slug.toLowerCase() === normalized
+    ) );
+  };
+
+  const loadCategories = async (): Promise<boolean> => {
+    isLoading.value = true;
+    try {
+      categories.value = await fetchCategoriesApi();
+
+      // Reconcile local selection, expansion, and active edit target against the committed server state.
+      const validCategoryIds = new Set( categories.value.map( ( cat ) => cat.id ) );
+      const validSubCategoryIds = new Set(
+        categories.value.flatMap( ( cat ) => cat.subCategories.map( ( sub ) => sub.id ) )
+      );
+
+      selectedCategoryIds.value = new Set(
+        Array.from( selectedCategoryIds.value ).filter( ( id ) => validCategoryIds.has( id ) )
+      );
+      selectedSubCategoryIds.value = new Set(
+        Array.from( selectedSubCategoryIds.value ).filter( ( id ) => validSubCategoryIds.has( id ) )
+      );
+      expandedCategoryIds.value = expandedCategoryIds.value.filter( ( id ) => validCategoryIds.has( id ) );
+
+      const currentEditing = editingTarget.value;
+      if ( currentEditing ) {
+        const stillExists = currentEditing.type === 'category'
+          ? validCategoryIds.has( currentEditing.id )
+          : validSubCategoryIds.has( currentEditing.id );
+        if ( !stillExists ) {
+          mode.value = 'create';
+          editingTarget.value = null;
+          isSlugManual.value = false;
+          assignFormState( createEmptyFormState( null ) );
+        }
+      }
+
+      return true;
+    } catch {
+      return false;
+    } finally {
+      isLoading.value = false;
+    }
+  };
 
   const isTopLevel = computed<boolean>( () => form.parentId === null );
 
-  const selectedParentCategory = computed<AdminCategory | null>( () => {
-    if ( !form.parentId ) {
+  const selectedParentCategory = computed<CategoryDto | null>( () => {
+    if ( form.parentId === null ) {
       return null;
     }
 
-    return store.getCategoryById( form.parentId ) ?? null;
+    return getCategoryById( form.parentId ) ?? null;
   } );
 
   const canChangeParentToSubCategory = computed<boolean>( () => {
     if ( mode.value === 'edit' && editingTarget.value?.type === 'category' ) {
-      const existing = store.getCategoryById( editingTarget.value.id );
+      const existing = getCategoryById( editingTarget.value.id );
       return ( existing?.subCategories.length ?? 0 ) === 0;
     }
 
     return true;
   } );
 
-  const availableParentOptions = computed<AdminCategory[]>( () => {
+  const availableParentOptions = computed<CategoryDto[]>( () => {
     return categories.value.filter( ( category ) => {
       if ( mode.value === 'edit' && editingTarget.value?.type === 'category' && category.id === editingTarget.value.id ) {
         return false;
@@ -156,7 +270,7 @@ export const useCategoriesPage = () => {
     isSuppressingSync.value = false;
   };
 
-  const resetToCreate = ( parentId: string | null = null ) => {
+  const resetToCreate = ( parentId: number | null = null ) => {
     mode.value = 'create';
     editingTarget.value = null;
     isSlugManual.value = false;
@@ -164,17 +278,29 @@ export const useCategoriesPage = () => {
   };
 
   const startCreateCategory = () => {
+    if ( isSubmitting.value ) {
+      return;
+    }
+
     resetToCreate( null );
   };
 
-  const startCreateSubCategory = ( parentId: string ) => {
+  const startCreateSubCategory = ( parentId: number ) => {
+    if ( isSubmitting.value ) {
+      return;
+    }
+
     resetToCreate( parentId );
     if ( !expandedCategoryIds.value.includes( parentId ) ) {
       expandedCategoryIds.value = [ ...expandedCategoryIds.value, parentId ];
     }
   };
 
-  const startEditCategory = ( category: AdminCategory ) => {
+  const startEditCategory = ( category: CategoryDto ) => {
+    if ( isSubmitting.value ) {
+      return;
+    }
+
     mode.value = 'edit';
     editingTarget.value = {
       type: 'category',
@@ -193,7 +319,11 @@ export const useCategoriesPage = () => {
     } );
   };
 
-  const startEditSubCategory = ( parent: AdminCategory, sub: AdminSubCategory ) => {
+  const startEditSubCategory = ( parent: CategoryDto, sub: SubCategoryDto ) => {
+    if ( isSubmitting.value ) {
+      return;
+    }
+
     mode.value = 'edit';
     editingTarget.value = {
       type: 'subcategory',
@@ -213,6 +343,10 @@ export const useCategoriesPage = () => {
   };
 
   const cancelEdit = () => {
+    if ( isSubmitting.value ) {
+      return;
+    }
+
     resetToCreate( null );
   };
 
@@ -239,18 +373,18 @@ export const useCategoriesPage = () => {
 
     if ( !trimmedSlug ) {
       errors.slug = 'Informe o slug da URL.';
-    } else if ( !SLUG_REGEX.test( trimmedSlug ) ) {
+    } else if ( !CATEGORY_SLUG_REGEX.test( trimmedSlug ) ) {
       errors.slug = 'Use apenas letras minúsculas, números e hífens (sem espaços ou acentos).';
     } else if ( trimmedSlug.length > CATEGORY_SLUG_MAX_LENGTH ) {
       errors.slug = `O slug deve ter no máximo ${ CATEGORY_SLUG_MAX_LENGTH } caracteres.`;
     } else if ( isTopLevel.value ) {
       const excludeId = editingTarget.value?.type === 'category' ? editingTarget.value.id : undefined;
-      if ( !store.isCategorySlugAvailable( trimmedSlug, excludeId ) ) {
+      if ( !isCategorySlugAvailable( trimmedSlug, excludeId ) ) {
         errors.slug = 'Já existe outra categoria principal com este slug.';
       }
-    } else if ( form.parentId ) {
+    } else if ( form.parentId !== null ) {
       const excludeSubId = editingTarget.value?.type === 'subcategory' ? editingTarget.value.id : undefined;
-      if ( !store.isSubCategorySlugAvailable( form.parentId, trimmedSlug, excludeSubId ) ) {
+      if ( !isSubCategorySlugAvailable( form.parentId, trimmedSlug, excludeSubId ) ) {
         errors.slug = 'Já existe uma subcategoria com este slug na categoria pai selecionada.';
       }
     }
@@ -276,122 +410,137 @@ export const useCategoriesPage = () => {
     return Object.keys( errors ).length === 0;
   };
 
-  const ensureParentExpanded = ( parentId: string ) => {
+  const ensureParentExpanded = ( parentId: number ) => {
     if ( !expandedCategoryIds.value.includes( parentId ) ) {
       expandedCategoryIds.value = [ ...expandedCategoryIds.value, parentId ];
     }
   };
 
-  const submitForm = (): CategoryFormSubmitResult => {
+  const submitForm = async (): Promise<CategoryFormSubmitResult> => {
+    if ( isSubmitting.value ) {
+      return { ok: false };
+    }
+
     if ( !validateForm() ) {
-      return { ok: false };
+      return { ok: false, validationFailed: true };
     }
 
+    const normalizedName = form.name.trim();
     const normalizedSlug = form.slug.trim().toLowerCase();
-    const seoTitle = form.seoTitle.trim() || undefined;
-    const seoDescription = form.seoDescription.trim() || undefined;
+    const normalizedEyebrow = form.eyebrow.trim();
+    const normalizedDescription = form.description.trim();
+    const seoTitle = form.seoTitle.trim() || null;
+    const seoDescription = form.seoDescription.trim() || null;
 
-    if ( mode.value === 'create' ) {
-      if ( form.parentId === null ) {
-        const created = store.createCategory( {
-          name: form.name,
-          slug: normalizedSlug,
-          eyebrow: form.eyebrow,
-          description: form.description,
-          seoTitle,
-          seoDescription
-        } );
-        resetToCreate( null );
-        page.value = 1;
-        return { ok: true, action: 'created-category', itemName: created.name };
-      }
-
-      const parent = store.getCategoryById( form.parentId );
-      const createdSub = store.createSubCategory( form.parentId, {
-        name: form.name,
-        slug: normalizedSlug,
-        seoTitle,
-        seoDescription
-      } );
-      if ( !createdSub || !parent ) {
-        return { ok: false };
-      }
-
-      ensureParentExpanded( parent.id );
-      resetToCreate( null );
-      return { ok: true, action: 'created-subcategory', itemName: createdSub.name, parentName: parent.name };
-    }
-
-    const target = editingTarget.value;
-    if ( !target ) {
-      return { ok: false };
-    }
-
-    if ( target.type === 'category' ) {
-      if ( form.parentId === null ) {
-        const updated = store.updateCategory( target.id, {
-          name: form.name,
-          slug: normalizedSlug,
-          eyebrow: form.eyebrow,
-          description: form.description,
-          seoTitle,
-          seoDescription
-        } );
-        if ( !updated ) {
-          return { ok: false };
+    isSubmitting.value = true;
+    try {
+      if ( mode.value === 'create' ) {
+        if ( form.parentId === null ) {
+          const created = await createCategoryApi( {
+            name: normalizedName,
+            slug: normalizedSlug,
+            eyebrow: normalizedEyebrow,
+            description: normalizedDescription,
+            seoTitle,
+            seoDescription
+          } );
+          const refreshed = await loadCategories();
+          resetToCreate( null );
+          return { ok: true, refreshFailed: !refreshed, action: 'created-category', itemName: created.name };
         }
 
+        const parentName = getCategoryById( form.parentId )?.name ?? '';
+        const createdSub = await createSubCategoryApi( form.parentId, {
+          name: normalizedName,
+          slug: normalizedSlug,
+          seoTitle,
+          seoDescription
+        } );
+        const refreshed = await loadCategories();
+        ensureParentExpanded( createdSub.categoryId );
         resetToCreate( null );
-        return { ok: true, action: 'updated-category', itemName: updated.name };
+        return { ok: true, refreshFailed: !refreshed, action: 'created-subcategory', itemName: createdSub.name, parentName };
       }
 
-      const demoted = store.demoteCategoryToSubCategory( target.id, form.parentId, {
-        name: form.name,
+      const target = editingTarget.value;
+      if ( !target ) {
+        return { ok: false };
+      }
+
+      if ( target.type === 'category' ) {
+        if ( form.parentId === null ) {
+          const updated = await updateCategoryApi( target.id, {
+            name: normalizedName,
+            slug: normalizedSlug,
+            eyebrow: normalizedEyebrow,
+            description: normalizedDescription,
+            seoTitle,
+            seoDescription
+          } );
+          const refreshed = await loadCategories();
+          resetToCreate( null );
+          return { ok: true, refreshFailed: !refreshed, action: 'updated-category', itemName: updated.name };
+        }
+
+        const targetParentName = getCategoryById( form.parentId )?.name ?? '';
+        const demoted = await demoteCategoryApi( target.id, {
+          targetCategoryId: form.parentId,
+          name: normalizedName,
+          slug: normalizedSlug,
+          seoTitle,
+          seoDescription
+        } );
+        const refreshed = await loadCategories();
+        ensureParentExpanded( demoted.categoryId );
+        resetToCreate( null );
+        return { ok: true, refreshFailed: !refreshed, action: 'demoted', itemName: demoted.name, parentName: targetParentName };
+      }
+
+      // Editing an existing subcategory
+      if ( form.parentId === null ) {
+        const promoted = await promoteSubCategoryApi( target.id, {
+          name: normalizedName,
+          slug: normalizedSlug,
+          eyebrow: normalizedEyebrow,
+          description: normalizedDescription,
+          seoTitle,
+          seoDescription
+        } );
+        const refreshed = await loadCategories();
+        resetToCreate( null );
+        return { ok: true, refreshFailed: !refreshed, action: 'promoted', itemName: promoted.name };
+      }
+
+      const targetParentName = getCategoryById( form.parentId )?.name ?? '';
+      const updatedSub = await updateSubCategoryApi( target.id, {
+        categoryId: form.parentId,
+        name: normalizedName,
         slug: normalizedSlug,
         seoTitle,
         seoDescription
       } );
-      if ( !demoted ) {
-        return { ok: false };
+      const refreshed = await loadCategories();
+      ensureParentExpanded( updatedSub.categoryId );
+      resetToCreate( null );
+      return { ok: true, refreshFailed: !refreshed, action: 'updated-subcategory', itemName: updatedSub.name, parentName: targetParentName };
+    } catch ( error ) {
+      if ( axios.isAxiosError( error ) && error.response?.status === 409 ) {
+        validationErrors.value = {
+          ...validationErrors.value,
+          slug: isTopLevel.value
+            ? 'Já existe outra categoria principal com este slug.'
+            : 'Já existe uma subcategoria com este slug na categoria pai selecionada.'
+        };
+        return { ok: false, errorMessage: validationErrors.value.slug };
       }
 
-      ensureParentExpanded( demoted.parent.id );
-      resetToCreate( null );
-      return { ok: true, action: 'demoted', itemName: demoted.sub.name, parentName: demoted.parent.name };
+      return {
+        ok: false,
+        errorMessage: extractApiErrorMessage( error, 'Não foi possível salvar a categoria.' )
+      };
+    } finally {
+      isSubmitting.value = false;
     }
-
-    // Editing an existing subcategory
-    if ( form.parentId === null ) {
-      const promoted = store.promoteSubCategoryToCategory( target.id, {
-        name: form.name,
-        slug: normalizedSlug,
-        eyebrow: form.eyebrow,
-        description: form.description,
-        seoTitle,
-        seoDescription
-      } );
-      if ( !promoted ) {
-        return { ok: false };
-      }
-
-      resetToCreate( null );
-      page.value = 1;
-      return { ok: true, action: 'promoted', itemName: promoted.name };
-    }
-
-    const updatedSub = store.updateSubCategory( target.id, form.parentId, {
-      name: form.name,
-      slug: normalizedSlug,
-      seoTitle,
-      seoDescription
-    } );
-    if ( !updatedSub ) {
-      return { ok: false };
-    }
-
-    ensureParentExpanded( updatedSub.parent.id );
-    resetToCreate( null );
-    return { ok: true, action: 'updated-subcategory', itemName: updatedSub.sub.name, parentName: updatedSub.parent.name };
   };
 
   // Search, tree expansion & pagination
@@ -472,7 +621,7 @@ export const useCategoriesPage = () => {
     return expandedCategoryIds.value.includes( entry.category.id );
   };
 
-  const toggleExpand = ( categoryId: string ) => {
+  const toggleExpand = ( categoryId: number ) => {
     if ( expandedCategoryIds.value.includes( categoryId ) ) {
       expandedCategoryIds.value = expandedCategoryIds.value.filter( ( id ) => id !== categoryId );
     } else {
@@ -480,7 +629,7 @@ export const useCategoriesPage = () => {
     }
   };
 
-  const expandableFilteredIds = computed<string[]>( () => {
+  const expandableFilteredIds = computed<number[]>( () => {
     return filteredEntries.value
       .filter( ( entry ) => entry.visibleSubCategories.length > 0 )
       .map( ( entry ) => entry.category.id );
@@ -518,15 +667,15 @@ export const useCategoriesPage = () => {
     return selectedCategoryIds.value.size + selectedSubCategoryIds.value.size;
   } );
 
-  const isCategorySelected = ( categoryId: string ): boolean => {
+  const isCategorySelected = ( categoryId: number ): boolean => {
     return selectedCategoryIds.value.has( categoryId );
   };
 
-  const isSubCategorySelected = ( parentId: string, subId: string ): boolean => {
+  const isSubCategorySelected = ( parentId: number, subId: number ): boolean => {
     return selectedCategoryIds.value.has( parentId ) || selectedSubCategoryIds.value.has( subId );
   };
 
-  const toggleCategorySelection = ( categoryId: string ) => {
+  const toggleCategorySelection = ( categoryId: number ) => {
     const nextCategories = new Set( selectedCategoryIds.value );
     if ( nextCategories.has( categoryId ) ) {
       nextCategories.delete( categoryId );
@@ -538,7 +687,7 @@ export const useCategoriesPage = () => {
     selectedCategoryIds.value = nextCategories;
 
     // Remove redundant individual subcategory selections under the selected parent
-    const parent = store.getCategoryById( categoryId );
+    const parent = getCategoryById( categoryId );
     if ( parent && parent.subCategories.length > 0 ) {
       const nextSubs = new Set( selectedSubCategoryIds.value );
       for ( const sub of parent.subCategories ) {
@@ -548,7 +697,7 @@ export const useCategoriesPage = () => {
     }
   };
 
-  const toggleSubCategorySelection = ( parentId: string, subId: string ) => {
+  const toggleSubCategorySelection = ( parentId: number, subId: number ) => {
     if ( selectedCategoryIds.value.has( parentId ) ) {
       return;
     }
@@ -643,144 +792,111 @@ export const useCategoriesPage = () => {
     selectedSubCategoryIds.value = new Set();
   };
 
-  // Deletion & product reassignment
+  // Deletion impact & confirmation
   const deleteDialogOpen = computed<boolean>( {
     get: () => deleteSelection.value !== null,
     set: ( open: boolean ) => {
-      if ( !open ) {
+      if ( !open && !isDeleting.value ) {
+        deleteImpactRequestId += 1;
         deleteSelection.value = null;
+        deleteImpactData.value = null;
+        isAnalyzingDelete.value = false;
       }
     }
   } );
 
-  const deleteImpact = computed<CategoryDeletionImpact | null>( () => {
-    if ( !deleteSelection.value ) {
+  const deleteImpact = computed<CategoryDeleteDialogImpact | null>( () => {
+    if ( !deleteImpactData.value ) {
       return null;
     }
 
-    return store.analyzeCategoryDeletion( deleteSelection.value );
+    const deletedCategoryIdSet = new Set( deleteImpactData.value.deletedCategoryIds );
+    const deletedCategories = categories.value.filter( ( category ) => deletedCategoryIdSet.has( category.id ) );
+
+    const standaloneDeletedSubCategories: { parent: CategoryDto; sub: SubCategoryDto }[] = [];
+    for ( const subId of deleteImpactData.value.standaloneDeletedSubCategoryIds ) {
+      const located = getSubCategoryById( subId );
+      if ( located ) {
+        standaloneDeletedSubCategories.push( located );
+      }
+    }
+
+    return {
+      deletedCategories,
+      standaloneDeletedSubCategories,
+      impact: deleteImpactData.value
+    };
   } );
 
-  const openSingleCategoryDelete = ( categoryId: string ) => {
-    deleteSelection.value = { categoryIds: [ categoryId ], subCategoryIds: [] };
+  const openDeleteForSelection = async ( selection: CategoryDeletionSelection ): Promise<boolean> => {
+    const requestId = ++deleteImpactRequestId;
+    deleteSelection.value = selection;
+    deleteImpactData.value = null;
+    isAnalyzingDelete.value = true;
+
+    try {
+      const impactResult = await analyzeCategoryDeletionApi( selection );
+      if ( requestId !== deleteImpactRequestId || deleteSelection.value === null ) {
+        return true;
+      }
+
+      deleteImpactData.value = impactResult;
+      return true;
+    } catch {
+      if ( requestId !== deleteImpactRequestId ) {
+        return true;
+      }
+
+      deleteSelection.value = null;
+      deleteImpactData.value = null;
+      return false;
+    } finally {
+      if ( requestId === deleteImpactRequestId ) {
+        isAnalyzingDelete.value = false;
+      }
+    }
   };
 
-  const openSingleSubCategoryDelete = ( subId: string ) => {
-    deleteSelection.value = { categoryIds: [], subCategoryIds: [ subId ] };
+  const openSingleCategoryDelete = ( categoryId: number ) => {
+    return openDeleteForSelection( { categoryIds: [ categoryId ], subCategoryIds: [] } );
+  };
+
+  const openSingleSubCategoryDelete = ( subId: number ) => {
+    return openDeleteForSelection( { categoryIds: [], subCategoryIds: [ subId ] } );
   };
 
   const openBulkDelete = () => {
     if ( selectedCount.value === 0 ) {
-      return;
+      return Promise.resolve( false );
     }
 
-    deleteSelection.value = {
+    return openDeleteForSelection( {
       categoryIds: Array.from( selectedCategoryIds.value ),
       subCategoryIds: Array.from( selectedSubCategoryIds.value )
-    };
+    } );
   };
 
-  const confirmDelete = () => {
-    if ( !deleteSelection.value ) {
+  const confirmDelete = async (): Promise<ConfirmDeleteResult | null> => {
+    if ( !deleteSelection.value || !deleteImpactData.value || isAnalyzingDelete.value || isDeleting.value ) {
       return null;
     }
 
-    const impact = store.analyzeCategoryDeletion( deleteSelection.value );
-    const deletedCategoryIdSet = new Set( impact.deletedCategories.map( ( cat ) => cat.id ) );
-    const deletedSubIdSet = new Set( [
-      ...impact.deletedCategories.flatMap( ( cat ) => cat.subCategories.map( ( sub ) => sub.id ) ),
-      ...impact.standaloneDeletedSubCategories.map( ( entry ) => entry.sub.id )
-    ] );
+    isDeleting.value = true;
+    try {
+      const result = await deleteCategoriesApi( deleteSelection.value );
+      deleteSelection.value = null;
+      deleteImpactData.value = null;
 
-    const result = store.deleteCategoriesAndSubCategories( deleteSelection.value );
-    if ( !result ) {
-      return null;
+      const refreshed = await loadCategories();
+
+      return {
+        ...result,
+        refreshFailed: !refreshed
+      };
+    } finally {
+      isDeleting.value = false;
     }
-
-    deleteSelection.value = null;
-
-    // Clean up deleted IDs from selection & expanded state
-    const nextSelectedCats = new Set( selectedCategoryIds.value );
-    for ( const id of deletedCategoryIdSet ) {
-      nextSelectedCats.delete( id );
-    }
-    selectedCategoryIds.value = nextSelectedCats;
-
-    const nextSelectedSubs = new Set( selectedSubCategoryIds.value );
-    for ( const subId of deletedSubIdSet ) {
-      nextSelectedSubs.delete( subId );
-    }
-    selectedSubCategoryIds.value = nextSelectedSubs;
-
-    expandedCategoryIds.value = expandedCategoryIds.value.filter( ( id ) => !deletedCategoryIdSet.has( id ) );
-
-    // Exit edit mode if the edited category or subcategory was deleted
-    const currentEditing = editingTarget.value;
-    if ( currentEditing ) {
-      if (
-        ( currentEditing.type === 'category' && deletedCategoryIdSet.has( currentEditing.id ) )
-        || ( currentEditing.type === 'subcategory' && deletedSubIdSet.has( currentEditing.id ) )
-      ) {
-        resetToCreate( null );
-      }
-    }
-
-    return result;
   };
 
-  return {
-    categories,
-    mode,
-    editingTarget,
-    form,
-    isSlugManual,
-    validationErrors,
-    isTopLevel,
-    selectedParentCategory,
-    canChangeParentToSubCategory,
-    availableParentOptions,
-    searchQuery,
-    normalizedQuery,
-    filteredEntries,
-    paginatedEntries,
-    totalFiltered,
-    page,
-    pageSize,
-    pageRangeStart,
-    pageRangeEnd,
-    hasExpandableCategories,
-    areAllExpanded,
-    selectedCount,
-    pageSelectionState,
-    selectAllMatching,
-    showSelectAllBanner,
-    deleteDialogOpen,
-    deleteImpact,
-    startCreateCategory,
-    startCreateSubCategory,
-    startEditCategory,
-    startEditSubCategory,
-    cancelEdit,
-    updateSlugManual,
-    regenerateSlug,
-    submitForm,
-    isCategoryExpanded,
-    toggleExpand,
-    expandAll,
-    collapseAll,
-    toggleExpandAll,
-    isCategorySelected,
-    isSubCategorySelected,
-    toggleCategorySelection,
-    toggleSubCategorySelection,
-    togglePageSelection,
-    selectAllFiltered,
-    clearSelection,
-    openSingleCategoryDelete,
-    openSingleSubCategoryDelete,
-    openBulkDelete,
-    confirmDelete,
-    getCategoryProductCount: store.getCategoryProductCount,
-    getSubCategoryProductCount: store.getSubCategoryProductCount
-  };
+  return { isLoading, isSubmitting, isAnalyzingDelete, isDeleting, loadCategories, mode, editingTarget, form, isSlugManual, validationErrors, isTopLevel, selectedParentCategory, canChangeParentToSubCategory, availableParentOptions, searchQuery, paginatedEntries, totalFiltered, page, pageSize, pageRangeStart, pageRangeEnd, hasExpandableCategories, areAllExpanded, selectedCount, pageSelectionState, selectAllMatching, showSelectAllBanner, deleteDialogOpen, deleteImpact, startCreateCategory, startCreateSubCategory, startEditCategory, startEditSubCategory, cancelEdit, updateSlugManual, regenerateSlug, submitForm, isCategoryExpanded, toggleExpand, toggleExpandAll, isCategorySelected, isSubCategorySelected, toggleCategorySelection, toggleSubCategorySelection, togglePageSelection, selectAllFiltered, clearSelection, openSingleCategoryDelete, openSingleSubCategoryDelete, openBulkDelete, confirmDelete };
 };
