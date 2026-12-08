@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { SESSION_TOKEN_TTL_SECONDS } from './auth.constants.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { JwtCookieGuard } from './jwt-cookie.guard.js';
 import { PasswordService } from './password.service.js';
 
 @Module( {
@@ -24,7 +26,12 @@ import { PasswordService } from './password.service.js';
     } )
   ],
   controllers: [ AuthController ],
-  providers: [ AuthService, PasswordService ],
+  providers: [
+    AuthService,
+    PasswordService,
+    // Global guard: every route requires a valid session unless marked with @Public().
+    { provide: APP_GUARD, useClass: JwtCookieGuard }
+  ],
   exports: [ JwtModule ]
 } )
 export class AuthModule { }

@@ -1,14 +1,13 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import type { AuthUser } from '@sagrada-familia/contracts';
 import type { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ACCESS_TOKEN_COOKIE } from './auth.constants.js';
+import { IS_PUBLIC_KEY } from './public.decorator.js';
 
-export interface AuthUser {
-  id: number;
-  email: string;
-  name: string;
-}
+export type { AuthUser };
 
 export type AuthenticatedRequest = Request & { user: AuthUser };
 
@@ -16,10 +15,17 @@ export type AuthenticatedRequest = Request & { user: AuthUser };
 export class JwtCookieGuard implements CanActivate {
   constructor(
     private readonly jwt: JwtService,
-    private readonly prisma: PrismaService
+    private readonly prisma: PrismaService,
+    private readonly reflector: Reflector
   ) { }
 
   async canActivate( context: ExecutionContext ): Promise<boolean> {
+    // Routes marked with @Public() (on the handler or the controller) skip authentication.
+    const isPublic = this.reflector.getAllAndOverride<boolean>( IS_PUBLIC_KEY, [ context.getHandler(), context.getClass() ] );
+    if ( isPublic ) {
+      return true;
+    }
+
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
 
     // req.cookies is filled by cookieParser() (main.ts).

@@ -1,14 +1,15 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
 import { ACCESS_TOKEN_COOKIE, REMEMBER_ME_TOKEN_TTL_SECONDS, accessTokenCookieOptions } from './auth.constants.js';
 import { AuthService } from './auth.service.js';
-import { JwtCookieGuard } from './jwt-cookie.guard.js';
 import type { AuthenticatedRequest } from './jwt-cookie.guard.js';
+import { Public } from './public.decorator.js';
 import type { Response } from 'express';
 
 @Controller( 'auth' )
 export class AuthController {
   constructor( private readonly auth: AuthService ) { }
 
+  @Public()
   @Post( 'login' )
   @HttpCode( 200 )
   async login(
@@ -32,14 +33,14 @@ export class AuthController {
     return user;
   }
 
-  // The guard has already verified the cookie and put the user on the request.
+  // The global JwtCookieGuard has already verified the cookie and put the user on the request.
   @Get( 'session' )
-  @UseGuards( JwtCookieGuard )
   session( @Req() req: AuthenticatedRequest ) {
     return req.user;
   }
 
-  // Not guarded: clearing a cookie is harmless and idempotent, even when already logged out.
+  // Public: clearing a cookie is harmless and idempotent, even when already logged out.
+  @Public()
   @Post( 'logout' )
   @HttpCode( 204 )
   logout( @Res( { passthrough: true } ) res: Response ) {
