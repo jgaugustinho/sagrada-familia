@@ -47,24 +47,24 @@
                   <span class="size-7 shrink-0" aria-hidden="true" v-else />
 
                   <div class="min-w-0 flex-1 space-y-0.5">
-                    <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <div class="flex items-center gap-1.5 min-w-0">
                       <button type="button" class="min-w-0 truncate text-left text-sm font-semibold text-foreground hover:text-gold-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm cursor-pointer" @click="emit( 'editCategory', entry.category )">
                         {{ entry.category.name }}
                       </button>
 
-                      <Badge variant="outline" class="rounded-full border-primary/50 bg-primary/15 px-1.5 py-0 text-[10px] font-semibold text-gold-dark" v-if="isEditingCategory( entry.category.id )">
+                      <Badge variant="outline" class="rounded-full border-primary/50 bg-primary/15 px-1.5 py-0 text-[10px] font-semibold text-gold-dark shrink-0" v-if="isEditingCategory( entry.category.id )">
                         Editando
                       </Badge>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground min-w-0">
-                      <span class="font-mono tracking-tight truncate">/c/{{ entry.category.slug }}</span>
+                    <div class="flex items-center gap-x-2 text-[11px] text-muted-foreground min-w-0">
+                      <span class="font-mono tracking-tight shrink-0">/c/{{ entry.category.slug }}</span>
 
-                      <span aria-hidden="true">&middot;</span>
+                      <span class="shrink-0" aria-hidden="true">&middot;</span>
 
                       <Tooltip>
                         <TooltipTrigger :as-child="true">
-                          <span class="truncate text-gold-dark/90 cursor-default">
+                          <span class="min-w-0 truncate text-gold-dark/90 cursor-default">
                             &dagger; {{ entry.category.eyebrow }}
                           </span>
                         </TooltipTrigger>
@@ -137,12 +137,12 @@
                     <CornerDownRight class="size-4 text-gold-light shrink-0" aria-hidden="true" />
 
                     <div class="min-w-0 flex-1 space-y-0.5">
-                      <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                      <div class="flex items-center gap-1.5 min-w-0">
                         <button type="button" class="min-w-0 truncate text-left text-xs sm:text-sm font-normal hover:text-gold-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm cursor-pointer" :class="isEditingSubCategory( sub.id ) ? 'text-foreground font-medium' : 'text-foreground/75 group-hover:text-foreground'" @click="emit( 'editSubCategory', entry.category, sub )">
                           {{ sub.name }}
                         </button>
 
-                        <Badge variant="outline" class="rounded-full border-primary/50 bg-primary/15 px-1.5 py-0 text-[10px] font-semibold text-gold-dark" v-if="isEditingSubCategory( sub.id )">
+                        <Badge variant="outline" class="rounded-full border-primary/50 bg-primary/15 px-1.5 py-0 text-[10px] font-semibold text-gold-dark shrink-0" v-if="isEditingSubCategory( sub.id )">
                           Editando
                         </Badge>
                       </div>

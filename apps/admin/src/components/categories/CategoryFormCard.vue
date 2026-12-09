@@ -104,13 +104,13 @@
           </div>
 
           <InputGroup class="h-10" :class="errors.slug ? 'border-destructive focus-within:ring-destructive/30' : ''">
-            <InputGroupAddon align="inline-start" class="hidden sm:flex">
-              <InputGroupText class="font-mono text-xs text-muted-foreground">
-                {{ slugPrefix }}
+            <InputGroupAddon align="inline-start" class="hidden sm:flex pr-0.5 max-w-[62%]">
+              <InputGroupText class="font-mono text-[11px] text-muted-foreground max-w-full" :title="slugPrefix">
+                <span class="truncate">{{ slugPrefix }}</span>
               </InputGroupText>
             </InputGroupAddon>
 
-            <InputGroupInput id="category-slug" type="text" class="font-mono text-xs sm:text-sm" :placeholder="isTopLevel ? 'imagens-sacras' : 'sagrada-familia'" :maxlength="CATEGORY_SLUG_MAX_LENGTH" :model-value="form.slug" @update:model-value="emit( 'updateSlugManual', $event.slice( 0, CATEGORY_SLUG_MAX_LENGTH ) )" />
+            <InputGroupInput id="category-slug" type="text" class="font-mono text-xs sm:text-sm sm:pl-1" :placeholder="isTopLevel ? 'imagens-sacras' : 'sagrada-familia'" :maxlength="CATEGORY_SLUG_MAX_LENGTH" :model-value="form.slug" @update:model-value="emit( 'updateSlugManual', $event.slice( 0, CATEGORY_SLUG_MAX_LENGTH ) )" />
           </InputGroup>
 
           <p class="text-xs font-medium text-destructive" v-if="errors.slug">
@@ -242,10 +242,10 @@
 
   const slugPrefix = computed<string>( () => {
     if ( props.isTopLevel ) {
-      return '/c/';
+      return 'sagradafamilia.com.br/c/';
     }
 
-    return `/c/${ props.parentCategory?.slug ?? 'categoria' }/`;
+    return `sagradafamilia.com.br/c/${ props.parentCategory?.slug ?? 'categoria' }/`;
   } );
 
   const updateField = ( field: keyof CategoryFormState, value: string | null ) => {

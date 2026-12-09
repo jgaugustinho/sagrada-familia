@@ -4,11 +4,11 @@
 
     <!-- Split Two-Column Workspace (Form Left, Filterable Table Right) -->
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-      <div class="xl:col-span-4 xl:sticky xl:top-20" ref="formColumnRef">
+      <div class="xl:col-span-5 xl:sticky xl:top-20" ref="formColumnRef">
         <TagFormCard ref="formCardRef" :mode="mode" :editing-tag-id="editingTagId" :form="form" :is-slug-manual="isSlugManual" :errors="validationErrors" :similar-existing-tag="similarExistingTag" :add-alias="addAlias" :is-submitting="isSubmitting" @update:field="handleFieldUpdate" @update-slug-manual="updateSlugManual" @regenerate-slug="regenerateSlug" @remove-alias="removeAlias" @edit-similar-tag="handleEditTag" @submit="handleSubmit" @reset-form="startCreate()" @cancel-edit="cancelEdit" />
       </div>
 
-      <div class="xl:col-span-8 min-w-0">
+      <div class="xl:col-span-7 min-w-0">
         <Card class="bg-card/95 border-gold-light/35 shadow-warm-sm py-0 gap-0 overflow-hidden">
           <TagsToolbar v-model:search-query="searchQuery" :active-group="activeGroup" :group-counts="groupCounts" @update:active-group="activeGroup = $event" />
 

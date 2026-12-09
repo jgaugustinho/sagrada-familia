@@ -46,37 +46,41 @@
             </TableCell>
 
             <TableCell class="min-w-[220px]">
-              <div class="min-w-0 space-y-1">
-                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <div class="min-w-0 space-y-0.5">
+                <div class="flex items-center gap-1.5 min-w-0">
                   <button type="button" class="min-w-0 truncate text-left text-sm font-semibold text-foreground hover:text-gold-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm cursor-pointer" @click="emit( 'editTag', tag )">
                     {{ tag.name }}
                   </button>
 
-                  <Badge variant="outline" class="rounded-full border-primary/50 bg-primary/15 px-1.5 py-0 text-[10px] font-semibold text-gold-dark" v-if="editingTagId === tag.id">
+                  <Badge variant="outline" class="rounded-full border-primary/50 bg-primary/15 px-1.5 py-0 text-[10px] font-semibold text-gold-dark shrink-0" v-if="editingTagId === tag.id">
                     Editando
                   </Badge>
                 </div>
 
-                <p class="font-mono text-[11px] text-muted-foreground tracking-tight truncate">
-                  {{ tag.slug }}
-                </p>
+                <div class="flex items-center gap-x-2 text-[11px] text-muted-foreground min-w-0 whitespace-nowrap overflow-hidden">
+                  <span class="font-mono tracking-tight shrink-0">/?tag={{ tag.slug }}</span>
 
-                <div class="flex flex-wrap items-center gap-1 pt-0.5" v-if="tag.aliases.length > 0">
-                  <span class="inline-flex items-center rounded-full border border-gold-light/40 bg-surface/70 px-2 py-0 text-[10px] font-medium text-muted-foreground max-w-[140px] truncate" v-for="alias in tag.aliases.slice( 0, 2 )" :key="alias">
-                    {{ alias }}
-                  </span>
+                  <template v-if="tag.aliases.length > 0">
+                    <span class="shrink-0" aria-hidden="true">&middot;</span>
 
-                  <Tooltip v-if="tag.aliases.length > 2">
-                    <TooltipTrigger :as-child="true">
-                      <span class="inline-flex items-center rounded-full border border-gold-light/45 bg-surface px-1.5 py-0 text-[10px] font-semibold text-gold-dark cursor-default tabular-nums">
-                        +{{ tag.aliases.length - 2 }}
+                    <div class="flex items-center gap-1 min-w-0">
+                      <span class="inline-flex items-center rounded-full border border-gold-light/40 bg-surface/70 px-2 py-0 text-[10px] font-medium text-muted-foreground max-w-[120px] truncate" v-for="alias in tag.aliases.slice( 0, 2 )" :key="alias">
+                        {{ alias }}
                       </span>
-                    </TooltipTrigger>
 
-                    <TooltipContent side="bottom" align="start" class="max-w-xs whitespace-normal break-words leading-relaxed">
-                      {{ tag.aliases.slice( 2 ).join( ', ' ) }}
-                    </TooltipContent>
-                  </Tooltip>
+                      <Tooltip v-if="tag.aliases.length > 2">
+                        <TooltipTrigger :as-child="true">
+                          <span class="inline-flex items-center rounded-full border border-gold-light/45 bg-surface px-1.5 py-0 text-[10px] font-semibold text-gold-dark cursor-default tabular-nums shrink-0">
+                            +{{ tag.aliases.length - 2 }}
+                          </span>
+                        </TooltipTrigger>
+
+                        <TooltipContent side="bottom" align="start" class="max-w-xs whitespace-normal break-words leading-relaxed">
+                          {{ tag.aliases.slice( 2 ).join( ', ' ) }}
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
+                  </template>
                 </div>
               </div>
             </TableCell>

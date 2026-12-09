@@ -93,7 +93,7 @@
         <div class="space-y-1.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <Label for="tag-slug" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              Slug <span class="text-destructive">*</span>
+              Slug (URL amigável) <span class="text-destructive">*</span>
             </Label>
 
             <div class="flex items-center gap-2">
@@ -113,13 +113,14 @@
           </div>
 
           <InputGroup class="h-10" :class="errors.slug ? 'border-destructive focus-within:ring-destructive/30' : ''">
-            <InputGroupAddon align="inline-start">
-              <InputGroupText class="font-mono text-xs text-muted-foreground">
-                #
+            <InputGroupAddon align="inline-start" class="pr-0.5 max-w-[68%]">
+              <InputGroupText class="font-mono text-[11px] text-muted-foreground max-w-full" title="sagradafamilia.com.br/?tag=">
+                <span class="hidden sm:inline truncate">sagradafamilia.com.br/?tag=</span>
+                <span class="sm:hidden">#</span>
               </InputGroupText>
             </InputGroupAddon>
 
-            <InputGroupInput id="tag-slug" type="text" placeholder="sao-bento" class="font-mono text-xs sm:text-sm" :maxlength="TAG_SLUG_MAX_LENGTH" :model-value="form.slug" @update:model-value="emit( 'updateSlugManual', $event.slice( 0, TAG_SLUG_MAX_LENGTH ) )" />
+            <InputGroupInput id="tag-slug" type="text" class="font-mono text-xs sm:text-sm px-1.5" :placeholder="activeGroupMeta.placeholderSlug" :maxlength="TAG_SLUG_MAX_LENGTH" :model-value="form.slug" @update:model-value="emit( 'updateSlugManual', $event.slice( 0, TAG_SLUG_MAX_LENGTH ) )" />
           </InputGroup>
 
           <p class="text-xs font-medium text-destructive" v-if="errors.slug">
@@ -150,7 +151,7 @@
           </div>
 
           <InputGroup class="h-9" :class="aliasError ? 'border-destructive focus-within:ring-destructive/30' : ''">
-            <InputGroupInput id="tag-alias-input" type="text" placeholder="Ex.: Matrimônio, Medalha Milagrosa..." class="text-xs sm:text-sm" :maxlength="TAG_ALIAS_MAX_LENGTH" :disabled="form.aliases.length >= TAG_ALIASES_MAX_COUNT" v-model="aliasDraft" @keydown.enter.prevent="handleAddAlias" @keydown="handleAliasKeydown" />
+            <InputGroupInput id="tag-alias-input" type="text" class="text-xs sm:text-sm" :placeholder="activeGroupMeta.placeholderAlias" :maxlength="TAG_ALIAS_MAX_LENGTH" :disabled="form.aliases.length >= TAG_ALIASES_MAX_COUNT" v-model="aliasDraft" @keydown.enter.prevent="handleAddAlias" @keydown="handleAliasKeydown" />
 
             <InputGroupAddon align="inline-end">
               <InputGroupButton aria-label="Adicionar sinônimo" :disabled="aliasDraft.trim().length === 0 || form.aliases.length >= TAG_ALIASES_MAX_COUNT" @click="handleAddAlias">
