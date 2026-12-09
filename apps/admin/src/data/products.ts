@@ -2,7 +2,7 @@ import { createInitialAttributes, slugifyText, toSkuSegment, type CatalogAttribu
 import { createInitialCategories, findCategoryBySlug, findSubCategoryBySlug, type AdminCategory } from '@/data/categories';
 
 export type ProductStatus = 'active' | 'draft' | 'archived';
-export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
+export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock' | 'untracked';
 
 export interface ProductCategoryAssignment {
   categorySlug: string;
@@ -36,7 +36,7 @@ export interface ProductVariant {
   sku: string;
   priceCentsOverride: number | null;
   compareAtPriceCentsOverride?: number | null;
-  stock: number;
+  stock: number | null;
   isActive: boolean;
 }
 
@@ -54,8 +54,8 @@ export interface AdminProduct {
   /** Stored in integer cents (e.g. 18990 === R$ 189,90). Acts as inherited default price when hasVariants === true */
   priceCents: number;
   compareAtPriceCents?: number;
-  /** Editable when hasVariants === false; auto-sum of active variants when hasVariants === true */
-  stock: number;
+  /** Editable when hasVariants === false (null = untracked); auto-sum of active variants or null when untracked if hasVariants === true */
+  stock: number | null;
   images: ProductImageItem[];
   categories: ProductCategoryAssignment[];
   tagIds: string[];
@@ -129,6 +129,13 @@ export const STOCK_STATUS_META: Record<StockStatus, StockStatusMeta> = {
     shortLabel: 'Esgotado',
     badgeClass: 'border-destructive/35 bg-destructive/10 text-destructive',
     dotClass: 'bg-destructive'
+  },
+  untracked: {
+    value: 'untracked',
+    label: 'Sem controle',
+    shortLabel: 'Sem controle',
+    badgeClass: 'border-slate-400/45 bg-slate-200/60 text-slate-700',
+    dotClass: 'bg-slate-500'
   }
 };
 
@@ -151,7 +158,7 @@ interface MockProductSeed {
   filterMaterial?: string;
   price: number;
   originalPrice?: number;
-  stock: number;
+  stock: number | null;
   status: ProductStatus;
   variantSpec?: MockVariantSpec;
   createdDaysAgo: number;
@@ -265,7 +272,7 @@ const MOCK_SEEDS: MockProductSeed[] = [
     tagIds: [ 'nossa-senhora-aparecida' ],
     filterMaterial: 'Resina',
     price: 150.0,
-    stock: 12,
+    stock: null,
     status: 'active',
     createdDaysAgo: 64,
     updatedDaysAgo: 4
@@ -282,7 +289,7 @@ const MOCK_SEEDS: MockProductSeed[] = [
     filterMaterial: 'Cera Natural',
     price: 29.9,
     originalPrice: 36.9,
-    stock: 42,
+    stock: null,
     status: 'active',
     variantSpec: {
       attributes: [
@@ -537,7 +544,7 @@ const MOCK_SEEDS: MockProductSeed[] = [
     filterMaterial: 'Porcelana',
     price: 39.9,
     originalPrice: 54.9,
-    stock: 25,
+    stock: null,
     status: 'active',
     createdDaysAgo: 73,
     updatedDaysAgo: 22
@@ -688,7 +695,7 @@ const MOCK_SEEDS: MockProductSeed[] = [
     tagIds: [ 'nossa-senhora-de-fatima' ],
     filterMaterial: 'Madeira',
     price: 27.9,
-    stock: 40,
+    stock: null,
     status: 'draft',
     createdDaysAgo: 9,
     updatedDaysAgo: 5
@@ -882,9 +889,13 @@ const MOCK_SEEDS: MockProductSeed[] = [
   }
 ];
 
-const distributeStockAcrossVariants = ( totalStock: number, count: number ): number[] => {
+const distributeStockAcrossVariants = ( totalStock: number | null, count: number ): ( number | null )[] => {
   if ( count <= 0 ) {
     return [];
+  }
+
+  if ( totalStock === null ) {
+    return Array.from( { length: count }, () => null );
   }
 
   const base = Math.floor( totalStock / count );
@@ -957,7 +968,7 @@ const buildSeedVariants = (
       sku: candidateSku,
       priceCentsOverride: resolvedPrice,
       compareAtPriceCentsOverride: resolvedCompareAt,
-      stock: stockAllocations[ index ] ?? 0,
+      stock: stockAllocations[ index ] === undefined ? null : stockAllocations[ index ],
       isActive: true
     };
   } );
@@ -1028,9 +1039,11 @@ export const createMockProducts = (): AdminProduct[] => {
       }
     }
 
-    const effectiveStock = hasVariants
-      ? variants.reduce( ( sum, variant ) => sum + ( variant.isActive ? variant.stock : 0 ), 0 )
-      : seed.stock;
+    const effectiveStock = getEffectiveProductStock( {
+      hasVariants,
+      variants,
+      stock: seed.stock
+    } );
 
     return {
       id: seed.id,
@@ -1079,7 +1092,11 @@ export const cloneProductCollections = <T extends Pick<AdminProduct, 'images' | 
   } ) )
 } );
 
-export const getStockStatus = ( stock: number ): StockStatus => {
+export const getStockStatus = ( stock: number | null ): StockStatus => {
+  if ( stock === null ) {
+    return 'untracked';
+  }
+
   if ( stock <= 0 ) {
     return 'out_of_stock';
   }
@@ -1177,13 +1194,21 @@ export const getVariantGalleryImages = ( images: ProductImageItem[], variantId: 
   return [ ...variantExtras, ...sharedImages ];
 };
 
-export const getEffectiveProductStock = ( product: Pick<AdminProduct, 'hasVariants' | 'variants' | 'stock'> ): number => {
+export const getEffectiveProductStock = ( product: Pick<AdminProduct, 'hasVariants' | 'variants' | 'stock'> ): number | null => {
   if ( !product.hasVariants ) {
-    return Math.max( 0, Math.round( product.stock ) );
+    return product.stock === null ? null : Math.max( 0, Math.round( product.stock ) );
+  }
+
+  if ( product.variants.length === 0 ) {
+    return product.stock === null ? null : Math.max( 0, Math.round( product.stock ) );
+  }
+
+  if ( product.variants.every( ( variant ) => variant.stock === null ) ) {
+    return null;
   }
 
   return product.variants.reduce( ( total, variant ) => {
-    return total + ( variant.isActive ? Math.max( 0, Math.round( variant.stock ) ) : 0 );
+    return total + ( variant.isActive ? Math.max( 0, Math.round( variant.stock ?? 0 ) ) : 0 );
   }, 0 );
 };
 
@@ -1341,10 +1366,14 @@ export const formatRelativeTimespan = ( isoDate: string ): string => {
   return diffYears <= 1 ? 'há 1 ano' : `há ${ diffYears } anos`;
 };
 
+export const formatStockLabel = ( stock: number | null ): string => {
+  return stock === null ? 'Sem controle' : `${ stock } un.`;
+};
+
 export const getProductStatusMeta = ( status: ProductStatus ): ProductStatusMeta => {
   return PRODUCT_STATUS_META[ status ];
 };
 
-export const getStockStatusMeta = ( stock: number ): StockStatusMeta => {
+export const getStockStatusMeta = ( stock: number | null ): StockStatusMeta => {
   return STOCK_STATUS_META[ getStockStatus( stock ) ];
 };

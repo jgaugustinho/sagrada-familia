@@ -454,7 +454,7 @@
                 }
               },
               "stock": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/int4@1",
                   "kind": "scalar"
@@ -1100,7 +1100,7 @@
                 }
               },
               "stock": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/int4@1",
                   "kind": "scalar"
@@ -1774,11 +1774,7 @@
                 "stock": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
-                  "default": {
-                    "kind": "literal",
-                    "value": 0
-                  },
-                  "nullable": false
+                  "nullable": true
                 },
                 "updatedAt": {
                   "codecId": "pg/timestamptz-date@1",
@@ -2394,11 +2390,7 @@
                 "stock": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
-                  "default": {
-                    "kind": "literal",
-                    "value": 0
-                  },
-                  "nullable": false
+                  "nullable": true
                 }
               },
               "foreignKeys": [
@@ -2790,7 +2782,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "2668662632e5f04fb06c33a3de5f87aca6a36978346734916d88370c8df49228"
+    "storageHash": "e17955c6a885c4505675eccfeb1651e2b341f784b2f368407422181d68b80f1a"
   },
   "execution": {
     "executionHash": "ce5208cf88d08903cdf0bbbde260018e51f4c3ecd0676f28e20b1bca93b5b763",

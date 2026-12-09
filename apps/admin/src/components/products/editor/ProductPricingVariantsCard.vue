@@ -98,15 +98,23 @@
             </div>
 
             <InputGroup class="h-10" :class="errors.stock ? 'border-destructive focus-within:ring-destructive/30' : ''">
-              <InputGroupInput id="product-stock" type="number" min="0" step="1" inputmode="numeric" class="tabular-nums" :model-value="String( stock )" @update:model-value="handleSimpleStockInput" />
+              <InputGroupInput id="product-stock" type="number" min="0" step="1" inputmode="numeric" placeholder="Sem controle" class="tabular-nums" :model-value="stock === null ? '' : String( stock )" @update:model-value="handleSimpleStockInput" />
 
-              <InputGroupAddon align="inline-end">
+              <InputGroupAddon align="inline-end" v-if="stock !== null">
                 <InputGroupText>un.</InputGroupText>
+
+                <InputGroupButton aria-label="Remover controle de estoque" @click="emit( 'update:stock', null )">
+                  <X class="size-3.5" aria-hidden="true" />
+                </InputGroupButton>
               </InputGroupAddon>
             </InputGroup>
 
             <p class="text-xs font-medium text-destructive" v-if="errors.stock">
               {{ errors.stock }}
+            </p>
+
+            <p class="text-[11px] text-muted-foreground" v-else>
+              Deixe vazio para não controlar o estoque.
             </p>
           </div>
 
@@ -265,7 +273,7 @@
 
               <Badge variant="outline" class="rounded-full px-2 py-0 text-[11px] font-semibold" :class="totalStockMeta.badgeClass">
                 <span class="size-1.5 rounded-full" aria-hidden="true" :class="totalStockMeta.dotClass" />
-                Estoque somado: {{ effectiveStock }} un.
+                {{ effectiveStock === null ? 'Sem controle de estoque' : `Estoque somado: ${ effectiveStock } un.` }}
               </Badge>
 
               <span class="text-muted-foreground tabular-nums" v-if="priceRange.hasRange">
@@ -274,6 +282,14 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+              <div class="flex items-center gap-2 rounded-lg border border-gold-light/55 bg-card px-2.5 h-8">
+                <Label for="variants-track-stock" class="text-xs font-semibold text-foreground cursor-pointer">
+                  Controlar estoque
+                </Label>
+
+                <Switch id="variants-track-stock" :model-value="trackStock" @update:model-value="emit( 'update:trackStock', Boolean( $event ) )" />
+              </div>
+
               <Popover v-model:open="bulkPricePopoverOpen">
                 <PopoverTrigger :as-child="true">
                   <Button type="button" variant="outline" size="sm" class="h-8 rounded-lg border-gold-light/55 bg-card text-xs font-semibold text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer">
@@ -296,7 +312,7 @@
                 </PopoverContent>
               </Popover>
 
-              <Popover v-model:open="bulkStockPopoverOpen">
+              <Popover v-if="trackStock" v-model:open="bulkStockPopoverOpen">
                 <PopoverTrigger :as-child="true">
                   <Button type="button" variant="outline" size="sm" class="h-8 rounded-lg border-gold-light/55 bg-card text-xs font-semibold text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer">
                     <span>Definir estoque em todas</span>
@@ -376,8 +392,8 @@
                 </div>
               </div>
 
-              <!-- 4-Column Fields Grid: Preço (Por) | Preço antigo (De) | Estoque | SKU -->
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <!-- 3 or 4-Column Fields Grid: Preço (Por) | Preço antigo (De) | Estoque (when tracked) | SKU -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" :class="trackStock ? 'lg:grid-cols-4' : 'lg:grid-cols-3'">
                 <div class="space-y-1">
                   <Label class="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                     Preço (Por) <span class="text-destructive">*</span>
@@ -394,13 +410,13 @@
                   <CurrencyCentsInput size="sm" placeholder="Opcional" :clearable="true" :aria-label="`Preço antigo da variação ${ variant.optionSummary }`" :invalid="isVariantCompareAtInvalid( variant )" :model-value="variant.compareAtPriceCentsOverride ?? null" @update:model-value="updateVariantCompareAtPrice( variant.id, $event )" />
                 </div>
 
-                <div class="space-y-1">
+                <div class="space-y-1" v-if="trackStock">
                   <Label class="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                     Estoque
                   </Label>
 
                   <InputGroup class="h-9">
-                    <InputGroupInput type="number" min="0" step="1" inputmode="numeric" class="tabular-nums text-xs" :aria-label="`Estoque da variação ${ variant.optionSummary }`" :model-value="String( variant.stock )" @update:model-value="updateVariantStock( variant.id, $event )" />
+                    <InputGroupInput type="number" min="0" step="1" inputmode="numeric" class="tabular-nums text-xs" :aria-label="`Estoque da variação ${ variant.optionSummary }`" :model-value="String( variant.stock ?? 0 )" @update:model-value="updateVariantStock( variant.id, $event )" />
 
                     <InputGroupAddon align="inline-end">
                       <InputGroupText class="text-[11px]">un.</InputGroupText>
@@ -497,9 +513,10 @@
     compareAtPriceCents: number | null;
     sku: string;
     isSkuManual: boolean;
-    stock: number;
+    stock: number | null;
+    trackStock: boolean;
     priceRange: { minCents: number; maxCents: number; hasRange: boolean };
-    effectiveStock: number;
+    effectiveStock: number | null;
     variantAttributes: ProductAttributeAssignment[];
     filterAttributeIds: string[];
     variants: ProductVariant[];
@@ -513,7 +530,8 @@
     'update:compareAtPriceCents': [ value: number | null ];
     'update:skuManual': [ value: string ];
     regenerateSku: [];
-    'update:stock': [ value: number ];
+    'update:stock': [ value: number | null ];
+    'update:trackStock': [ value: boolean ];
     'update:variantAttributes': [ value: ProductAttributeAssignment[] ];
     'update:variants': [ value: ProductVariant[] ];
     'update:images': [ value: ProductImageItem[] ];
@@ -546,6 +564,11 @@
   const simpleStockMeta = computed( () => getStockStatusMeta( props.stock ) );
 
   const handleSimpleStockInput = ( value: string ) => {
+    if ( value.trim().length === 0 ) {
+      emit( 'update:stock', null );
+      return;
+    }
+
     const parsed = Number( value );
     emit( 'update:stock', Number.isFinite( parsed ) ? Math.max( 0, Math.round( parsed ) ) : 0 );
   };

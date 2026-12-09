@@ -199,7 +199,7 @@
     slug: string;
     coverImageUrl?: string;
     priceRange?: { minCents: number; maxCents: number; hasRange: boolean };
-    effectiveStock?: number;
+    effectiveStock?: number | null;
   }>();
 
   const seoTitle = defineModel<string>( 'seoTitle', { required: true } );
@@ -237,7 +237,7 @@
     return formatCurrencyCents( props.priceRange.minCents );
   } );
 
-  const isInStock = computed( () => ( props.effectiveStock ?? 0 ) > 0 );
+  const isInStock = computed( () => props.effectiveStock === null || props.effectiveStock === undefined || props.effectiveStock > 0 );
 
   const desktopRichSnippetLine = computed( () => {
     const parts: string[] = [];

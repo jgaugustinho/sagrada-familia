@@ -183,12 +183,13 @@
                 <SelectItem value="add">Adicionar ao estoque (+)</SelectItem>
                 <SelectItem value="subtract">Remover do estoque (-)</SelectItem>
                 <SelectItem value="out-of-stock">Marcar como esgotado (0)</SelectItem>
+                <SelectItem value="untracked">Remover controle de estoque (sem controle)</SelectItem>
               </SelectGroup>
             </SelectContent>
           </Select>
         </div>
 
-        <div class="space-y-1.5" v-if="stockMode !== 'out-of-stock'">
+        <div class="space-y-1.5" v-if="stockMode !== 'out-of-stock' && stockMode !== 'untracked'">
           <Label for="bulk-stock-value" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
             Quantidade
           </Label>
@@ -210,9 +211,9 @@
             <li class="flex items-center justify-between gap-3 min-w-0" v-for="item in previewProducts" :key="item.id">
               <span class="min-w-0 truncate text-foreground/90">{{ item.name }}</span>
               <span class="shrink-0 tabular-nums font-medium">
-                <span class="text-muted-foreground">{{ getEffectiveProductStock( item ) }} un.</span>
+                <span class="text-muted-foreground">{{ formatStockLabel( getEffectiveProductStock( item ) ) }}</span>
                 <span class="mx-1 text-gold-dark">&rarr;</span>
-                <strong class="text-foreground">{{ calculateNextStock( getEffectiveProductStock( item ), stockMode, parsedStockValue ) }} un.</strong>
+                <strong class="text-foreground">{{ formatStockLabel( calculateNextStock( getEffectiveProductStock( item ), stockMode, parsedStockValue ) ) }}</strong>
               </span>
             </li>
           </ul>
@@ -336,7 +337,7 @@
   import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
   import { useCatalogStore } from '@/composables/useCatalogStore';
   import { calculateNextPriceCents, calculateNextPromotionPriceCents, calculateNextStock, type BulkPriceMode, type BulkPromotionMode, type BulkStockMode } from '@/composables/useProductsTable';
-  import { formatCurrencyCents, getEffectiveProductStock, type AdminProduct } from '@/data/products';
+  import { formatCurrencyCents, formatStockLabel, getEffectiveProductStock, type AdminProduct } from '@/data/products';
 
   export type BulkModalType = 'price' | 'promotion' | 'stock' | 'category' | 'delete' | null;
 
@@ -408,7 +409,7 @@
   // Stock validation
   const parsedStockValue = computed( () => Number( stockInput.value ) );
   const isStockValid = computed( () => {
-    if ( stockMode.value === 'out-of-stock' ) {
+    if ( stockMode.value === 'out-of-stock' || stockMode.value === 'untracked' ) {
       return true;
     }
 

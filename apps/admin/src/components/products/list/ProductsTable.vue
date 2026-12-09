@@ -177,7 +177,7 @@
 
             <TableCell class="text-center whitespace-nowrap" v-if="visibleColumns.stock">
               <div class="inline-flex items-center justify-center gap-2">
-                <span class="text-xs sm:text-sm font-semibold text-foreground tabular-nums min-w-[46px]">
+                <span class="text-xs sm:text-sm font-semibold text-foreground tabular-nums min-w-[46px]" v-if="row.effectiveStock !== null">
                   {{ row.effectiveStock }} un.
                 </span>
 

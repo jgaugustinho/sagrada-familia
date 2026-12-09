@@ -139,10 +139,14 @@
                 </Label>
 
                 <InputGroup class="h-10">
-                  <InputGroupInput id="quick-edit-stock" type="number" min="0" step="1" inputmode="numeric" class="tabular-nums" :disabled="product.hasVariants" v-model="draftStock" />
+                  <InputGroupInput id="quick-edit-stock" type="number" min="0" step="1" inputmode="numeric" placeholder="Sem controle" class="tabular-nums" :disabled="product.hasVariants" v-model="draftStock" />
 
-                  <InputGroupAddon align="inline-end">
+                  <InputGroupAddon align="inline-end" v-if="draftStock.trim().length > 0">
                     <InputGroupText>un.</InputGroupText>
+
+                    <InputGroupButton aria-label="Remover controle de estoque" v-if="!product.hasVariants" @click="draftStock = ''">
+                      <X class="size-3.5" aria-hidden="true" />
+                    </InputGroupButton>
                   </InputGroupAddon>
                 </InputGroup>
               </div>
@@ -226,7 +230,7 @@
 <script setup lang="ts">
   import type { AcceptableValue } from 'reka-ui';
   import { computed, ref, watch } from 'vue';
-  import { Copy, Pencil, Tag } from '@lucide/vue';
+  import { Copy, Pencil, Tag, X } from '@lucide/vue';
   import { RouterLink } from 'vue-router';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
@@ -234,7 +238,7 @@
   import { Label } from '@sagrada-familia/ui/label';
   import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@sagrada-familia/ui/select';
   import CurrencyCentsInput from '@/components/common/CurrencyCentsInput.vue';
-  import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
+  import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
   import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@sagrada-familia/ui/sheet';
   import { useCatalogStore } from '@/composables/useCatalogStore';
   import type { QuickEditProductPayload } from '@/composables/useProductsTable';
@@ -273,9 +277,10 @@
     draftSku.value = product.sku ?? '';
     draftCategorySlug.value = primaryLabels.categorySlug;
     draftSubCategorySlug.value = primaryLabels.subCategorySlug;
+    const effectiveStock = getEffectiveProductStock( product );
     draftPriceCents.value = product.priceCents;
     draftOriginalPriceCents.value = product.compareAtPriceCents ?? null;
-    draftStock.value = String( getEffectiveProductStock( product ) );
+    draftStock.value = effectiveStock === null ? '' : String( effectiveStock );
     draftStatus.value = product.status;
   };
 
@@ -304,7 +309,13 @@
     draftSubCategorySlug.value = getCategoryBySlug( value )?.subCategories[ 0 ]?.slug ?? '';
   };
 
-  const parsedStock = computed( () => Number( draftStock.value ) );
+  const parsedStock = computed<number | null>( () => {
+    if ( draftStock.value.trim().length === 0 ) {
+      return null;
+    }
+
+    return Number( draftStock.value );
+  } );
 
   const isPriceValid = computed( () => {
     if ( props.product?.hasVariants ) {
@@ -327,7 +338,7 @@
       return true;
     }
 
-    return draftStock.value.trim().length > 0 && Number.isFinite( parsedStock.value ) && parsedStock.value >= 0;
+    return parsedStock.value === null || ( Number.isFinite( parsedStock.value ) && parsedStock.value >= 0 );
   } );
 
   const isValid = computed( () => {
@@ -352,6 +363,14 @@
   } );
 
   const liveStockMeta = computed( () => {
+    if ( props.product?.hasVariants ) {
+      return getStockStatusMeta( getEffectiveProductStock( props.product ) );
+    }
+
+    if ( parsedStock.value === null ) {
+      return getStockStatusMeta( null );
+    }
+
     const stockValue = isStockValid.value ? Math.round( parsedStock.value ) : 0;
     return getStockStatusMeta( stockValue );
   } );
@@ -377,7 +396,8 @@
       draftPriceCents.value !== product.priceCents
       || draftOriginalPriceCents.value !== ( product.compareAtPriceCents ?? null )
     );
-    const stockChanged = !product.hasVariants && Math.round( parsedStock.value ) !== product.stock;
+    const nextStock = parsedStock.value === null ? null : Math.round( parsedStock.value );
+    const stockChanged = !product.hasVariants && nextStock !== product.stock;
 
     return (
       draftName.value.trim() !== product.name
@@ -402,7 +422,7 @@
       subCategorySlug: draftSubCategorySlug.value,
       priceCents: props.product.hasVariants ? props.product.priceCents : ( draftPriceCents.value ?? 0 ),
       compareAtPriceCents: props.product.hasVariants ? props.product.compareAtPriceCents : ( draftOriginalPriceCents.value ?? undefined ),
-      stock: props.product.hasVariants ? getEffectiveProductStock( props.product ) : Math.round( parsedStock.value ),
+      stock: props.product.hasVariants ? getEffectiveProductStock( props.product ) : ( parsedStock.value === null ? null : Math.round( parsedStock.value ) ),
       status: draftStatus.value
     } );
   };

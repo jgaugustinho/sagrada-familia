@@ -13,7 +13,7 @@ export type ToggleableColumnKey = 'category' | 'price' | 'promotion' | 'stock' |
 
 export type BulkPriceMode = 'set' | 'increase-percent' | 'decrease-percent' | 'increase-fixed' | 'decrease-fixed';
 export type BulkPromotionMode = 'apply-percent' | 'remove';
-export type BulkStockMode = 'set' | 'add' | 'subtract' | 'out-of-stock';
+export type BulkStockMode = 'set' | 'add' | 'subtract' | 'out-of-stock' | 'untracked';
 
 export interface ActiveFilterChip {
   key: string;
@@ -37,7 +37,7 @@ export interface QuickEditProductPayload {
   subCategorySlug: string;
   priceCents: number;
   compareAtPriceCents?: number;
-  stock: number;
+  stock: number | null;
   status: ProductStatus;
 }
 
@@ -106,18 +106,21 @@ export const calculateNextPriceCents = ( currentPriceCents: number, mode: BulkPr
   }
 };
 
-export const calculateNextStock = ( currentStock: number, mode: BulkStockMode, value = 0 ): number => {
+export const calculateNextStock = ( currentStock: number | null, mode: BulkStockMode, value = 0 ): number | null => {
   const safeInt = Number.isFinite( value ) ? Math.max( 0, Math.round( value ) ) : 0;
+  const baseStock = currentStock ?? 0;
 
   switch ( mode ) {
     case 'set':
       return safeInt;
     case 'add':
-      return currentStock + safeInt;
+      return baseStock + safeInt;
     case 'subtract':
-      return Math.max( 0, currentStock - safeInt );
+      return Math.max( 0, baseStock - safeInt );
     case 'out-of-stock':
       return 0;
+    case 'untracked':
+      return null;
   }
 };
 
@@ -321,8 +324,20 @@ export const useProductsTable = () => {
           const discountB = getDiscountPercentageCents( b.priceCents, b.compareAtPriceCents ) ?? -1;
           return ( discountA - discountB ) * direction;
         }
-        case 'stock':
-          return ( getEffectiveProductStock( a ) - getEffectiveProductStock( b ) ) * direction;
+        case 'stock': {
+          const stockA = getEffectiveProductStock( a );
+          const stockB = getEffectiveProductStock( b );
+          if ( stockA === null && stockB === null ) {
+            return a.name.localeCompare( b.name, 'pt-BR' );
+          }
+          if ( stockA === null ) {
+            return 1;
+          }
+          if ( stockB === null ) {
+            return -1;
+          }
+          return ( stockA - stockB ) * direction;
+        }
         case 'status': {
           const diff = ( STATUS_SORT_ORDER[ a.status ] - STATUS_SORT_ORDER[ b.status ] ) * direction;
           return diff !== 0 ? diff : a.name.localeCompare( b.name, 'pt-BR' );
@@ -763,7 +778,7 @@ export const useProductsTable = () => {
       categories: [ nextPrimaryCategory, ...remainingSecondaryCategories ],
       priceCents: item.hasVariants ? item.priceCents : nextPriceCents,
       compareAtPriceCents: item.hasVariants ? item.compareAtPriceCents : nextCompareAtPriceCents,
-      stock: item.hasVariants ? getEffectiveProductStock( item ) : Math.max( 0, Math.round( payload.stock ) ),
+      stock: item.hasVariants ? getEffectiveProductStock( item ) : ( payload.stock === null ? null : Math.max( 0, Math.round( payload.stock ) ) ),
       status: payload.status,
       updatedAt: nowIso
     } ) );
@@ -922,7 +937,7 @@ export const useProductsTable = () => {
       return {
         ...item,
         variants: nextVariants,
-        stock: getEffectiveProductStock( { hasVariants: true, variants: nextVariants, stock: 0 } ),
+        stock: getEffectiveProductStock( { hasVariants: true, variants: nextVariants, stock: mode === 'untracked' ? null : 0 } ),
         updatedAt: nowIso
       };
     } );

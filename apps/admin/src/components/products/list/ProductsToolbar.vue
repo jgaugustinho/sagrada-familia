@@ -233,7 +233,8 @@
   const stockStatusOptions = [
     STOCK_STATUS_META.in_stock,
     STOCK_STATUS_META.low_stock,
-    STOCK_STATUS_META.out_of_stock
+    STOCK_STATUS_META.out_of_stock,
+    STOCK_STATUS_META.untracked
   ];
 
   const handleStatusTabUpdate = ( value: string | number ) => {

@@ -16,7 +16,8 @@ export interface ProductEditorState {
   seoDescription: string;
   priceCents: number | null;
   compareAtPriceCents: number | null;
-  stock: number;
+  stock: number | null;
+  trackStock: boolean;
   images: ProductImageItem[];
   categories: ProductCategoryAssignment[];
   tagIds: string[];
@@ -46,7 +47,8 @@ const buildEmptyState = ( defaultSku: string ): ProductEditorState => ( {
   seoDescription: '',
   priceCents: null,
   compareAtPriceCents: null,
-  stock: 0,
+  stock: null,
+  trackStock: false,
   images: [],
   categories: [],
   tagIds: [],
@@ -71,6 +73,9 @@ const cloneStateFromProduct = ( product: AdminProduct ): ProductEditorState => {
     priceCents: product.priceCents,
     compareAtPriceCents: product.compareAtPriceCents ?? null,
     stock: product.stock,
+    trackStock: product.hasVariants
+      ? ( product.variants.length > 0 ? product.variants.some( ( variant ) => variant.stock !== null ) : product.stock !== null )
+      : product.stock !== null,
     hasVariants: product.hasVariants,
     ...collections,
     variants: collections.variants.map( ( variant ) => ( {
@@ -93,7 +98,8 @@ const serializeFormSnapshot = ( state: ProductEditorState ): string => {
     seoDescription: state.seoDescription,
     priceCents: state.priceCents,
     compareAtPriceCents: state.compareAtPriceCents,
-    stock: state.hasVariants ? 0 : state.stock,
+    stock: state.hasVariants ? null : state.stock,
+    trackStock: state.trackStock,
     images: state.images,
     categories: state.categories,
     tagIds: state.tagIds,
@@ -216,6 +222,12 @@ export const useProductEditor = ( productId: ComputedRef<string | null> ) => {
 
   watch( () => form.compareAtPriceCents, () => clearValidationErrors( 'compareAtPriceCents' ) );
   watch( () => form.sku, () => clearValidationErrors( 'sku' ) );
+  watch( () => form.stock, ( nextStock ) => {
+    clearValidationErrors( 'stock' );
+    if ( !isSuppressingSync.value && !form.hasVariants ) {
+      form.trackStock = nextStock !== null;
+    }
+  } );
   watch( () => form.variants, () => clearValidationErrors( 'variants' ), { deep: true } );
 
   const primaryCategorySlug = computed<string | undefined>( () => {
@@ -248,11 +260,27 @@ export const useProductEditor = ( productId: ComputedRef<string | null> ) => {
         skuBasePrefix.value = store.generateSkuBasePrefix( primaryCategorySlug.value );
       }
       form.sku = '';
+      if ( form.variants.length > 0 ) {
+        const hasTrackedVariant = form.variants.some( ( variant ) => variant.stock !== null );
+        form.trackStock = form.stock !== null || hasTrackedVariant;
+        form.variants = form.variants.map( ( variant ) => ( {
+          ...variant,
+          stock: form.trackStock ? Math.max( 0, Math.round( variant.stock ?? form.stock ?? 0 ) ) : null
+        } ) );
+      } else {
+        form.trackStock = form.stock !== null;
+      }
       clearValidationErrors( 'priceCents', 'compareAtPriceCents', 'sku', 'stock' );
       return;
     }
 
     clearValidationErrors( 'variants' );
+
+    if ( !form.trackStock ) {
+      form.stock = null;
+    } else if ( form.stock === null ) {
+      form.stock = effectiveStock.value ?? 0;
+    }
 
     if ( !form.sku.trim() ) {
       form.sku = skuBasePrefix.value || store.generateNextSimpleSku( primaryCategorySlug.value );
@@ -323,7 +351,7 @@ export const useProductEditor = ( productId: ComputedRef<string | null> ) => {
         sku: generatedSku,
         priceCentsOverride: form.priceCents !== null && form.priceCents > 0 ? form.priceCents : null,
         compareAtPriceCentsOverride: form.compareAtPriceCents !== null && form.compareAtPriceCents > 0 ? form.compareAtPriceCents : null,
-        stock: Math.max( 0, Math.round( form.stock ) ),
+        stock: form.trackStock ? Math.max( 0, Math.round( form.stock ?? 0 ) ) : null,
         isActive: true
       };
     } );
@@ -345,8 +373,29 @@ export const useProductEditor = ( productId: ComputedRef<string | null> ) => {
     } ) );
   };
 
+  const setTrackStock = ( enabled: boolean ) => {
+    form.trackStock = enabled;
+
+    if ( form.hasVariants ) {
+      form.variants = form.variants.map( ( variant ) => ( {
+        ...variant,
+        stock: enabled ? Math.max( 0, Math.round( variant.stock ?? 0 ) ) : null
+      } ) );
+      clearValidationErrors( 'variants' );
+      return;
+    }
+
+    if ( enabled && form.stock === null ) {
+      form.stock = 0;
+    } else if ( !enabled ) {
+      form.stock = null;
+    }
+    clearValidationErrors( 'stock' );
+  };
+
   const applyStockToAllVariants = ( stock: number ) => {
     const safeStock = Math.max( 0, Math.round( stock ) );
+    form.trackStock = true;
     form.variants = form.variants.map( ( variant ) => ( {
       ...variant,
       stock: safeStock
@@ -374,7 +423,11 @@ export const useProductEditor = ( productId: ComputedRef<string | null> ) => {
     syncVariantMatrix();
   };
 
-  const effectiveStock = computed<number>( () => {
+  const effectiveStock = computed<number | null>( () => {
+    if ( form.hasVariants && !form.trackStock ) {
+      return null;
+    }
+
     return getEffectiveProductStock( {
       hasVariants: form.hasVariants,
       variants: form.variants,
@@ -411,7 +464,7 @@ export const useProductEditor = ( productId: ComputedRef<string | null> ) => {
         return { passed: false, detail: 'Este SKU já está em uso em outro item' };
       }
 
-      if ( form.stock < 0 || !Number.isFinite( form.stock ) ) {
+      if ( form.stock !== null && ( form.stock < 0 || !Number.isFinite( form.stock ) ) ) {
         return { passed: false, detail: 'Estoque deve ser zero ou maior' };
       }
 
@@ -444,6 +497,10 @@ export const useProductEditor = ( productId: ComputedRef<string | null> ) => {
       const directCompareAt = variant.compareAtPriceCentsOverride;
       if ( directCompareAt !== undefined && directCompareAt !== null && directCompareAt <= directPrice ) {
         return { passed: false, detail: `Preço antigo inválido em ${ variant.optionSummary }` };
+      }
+
+      if ( form.trackStock && ( variant.stock === null || !Number.isFinite( variant.stock ) || variant.stock < 0 ) ) {
+        return { passed: false, detail: `Informe um estoque válido (0 ou maior) em ${ variant.optionSummary }` };
       }
     }
 
@@ -525,8 +582,8 @@ export const useProductEditor = ( productId: ComputedRef<string | null> ) => {
         recordError( 'sku', 'Este SKU já está cadastrado em outro produto.', 'section-pricing' );
       }
 
-      if ( form.stock < 0 || !Number.isFinite( form.stock ) ) {
-        recordError( 'stock', 'Informe um estoque válido (0 ou maior).', 'section-pricing' );
+      if ( form.stock !== null && ( form.stock < 0 || !Number.isFinite( form.stock ) ) ) {
+        recordError( 'stock', 'Informe um estoque válido (0 ou maior) ou deixe sem controle.', 'section-pricing' );
       }
     } else if ( !isSkuOrVariantsValid.value.passed ) {
       recordError( 'variants', isSkuOrVariantsValid.value.detail, 'section-variants' );
@@ -721,6 +778,7 @@ export const useProductEditor = ( productId: ComputedRef<string | null> ) => {
     setSkuManual,
     regenerateSimpleSku,
     syncVariantMatrix,
+    setTrackStock,
     applyPriceToAllVariants,
     applyStockToAllVariants,
     setAllVariantsActive,
