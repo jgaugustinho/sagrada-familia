@@ -14,6 +14,13 @@ interface SeedCategory {
   subCategories: SeedSubCategory[];
 }
 
+interface SeedTag {
+  slug: string;
+  name: string;
+  group: 'devotion' | 'sacrament' | 'seasonal';
+  aliases?: string[];
+}
+
 const CATEGORY_SEEDS: SeedCategory[] = [
   {
     slug: 'imagens',
@@ -115,6 +122,48 @@ const CATEGORY_SEEDS: SeedCategory[] = [
   }
 ];
 
+const TAG_SEEDS: SeedTag[] = [
+  // Devotions
+  { slug: 'sagrada-familia', name: 'Sagrada Família', group: 'devotion' },
+  { slug: 'espirito-santo', name: 'Espírito Santo', group: 'devotion', aliases: [ 'Divino Espírito Santo' ] },
+  { slug: 'jesus-misericordioso', name: 'Jesus Misericordioso', group: 'devotion' },
+  { slug: 'sagrado-coracao-de-jesus', name: 'Sagrado Coração de Jesus', group: 'devotion' },
+  { slug: 'cristo-redentor', name: 'Cristo Redentor', group: 'devotion' },
+  { slug: 'n-sra-aparecida', name: 'N. Sra. Aparecida', group: 'devotion' },
+  { slug: 'n-sra-das-gracas', name: 'N. Sra. das Graças', group: 'devotion', aliases: [ 'Medalha Milagrosa' ] },
+  { slug: 'n-sra-de-fatima', name: 'N. Sra. de Fátima', group: 'devotion' },
+  { slug: 'n-sra-de-guadalupe', name: 'N. Sra. de Guadalupe', group: 'devotion' },
+  { slug: 'n-sra-desatadora-dos-nos', name: 'N. Sra. Desatadora dos Nós', group: 'devotion' },
+  { slug: 'n-sra-do-carmo', name: 'N. Sra. do Carmo', group: 'devotion' },
+  { slug: 'n-sra-de-nazare', name: 'N. Sra. de Nazaré', group: 'devotion' },
+  { slug: 'n-sra-de-lourdes', name: 'N. Sra. de Lourdes', group: 'devotion' },
+  { slug: 'n-sra-do-perpetuo-socorro', name: 'N. Sra. do Perpétuo Socorro', group: 'devotion' },
+  { slug: 'sao-miguel-arcanjo', name: 'São Miguel Arcanjo', group: 'devotion' },
+  { slug: 'sao-bento', name: 'São Bento', group: 'devotion' },
+  { slug: 'sao-jose', name: 'São José', group: 'devotion' },
+  { slug: 'santo-antonio', name: 'Santo Antônio', group: 'devotion' },
+  { slug: 'santa-teresinha', name: 'Santa Teresinha', group: 'devotion' },
+  { slug: 'sao-francisco-de-assis', name: 'São Francisco de Assis', group: 'devotion' },
+  { slug: 'sao-judas-tadeu', name: 'São Judas Tadeu', group: 'devotion' },
+  { slug: 'santa-rita-de-cassia', name: 'Santa Rita de Cássia', group: 'devotion' },
+  { slug: 'sao-padre-pio', name: 'São Padre Pio', group: 'devotion', aliases: [ 'Padre Pio', 'São Pio de Pietrelcina' ] },
+  { slug: 'sao-gabriel-e-sao-rafael', name: 'São Gabriel e São Rafael', group: 'devotion' },
+  { slug: 'anjo-da-guarda', name: 'Anjo da Guarda', group: 'devotion' },
+  { slug: 'sao-damiao', name: 'São Damião', group: 'devotion', aliases: [ 'Cruz de São Damião' ] },
+
+  // Sacraments
+  { slug: 'batismo', name: 'Batismo', group: 'sacrament', aliases: [ 'Batizado' ] },
+  { slug: 'primeira-eucaristia', name: 'Primeira Eucaristia', group: 'sacrament', aliases: [ 'Primeira Comunhão' ] },
+  { slug: 'casamento', name: 'Casamento', group: 'sacrament', aliases: [ 'Matrimônio', 'Noivos' ] },
+
+  // Seasonal
+  { slug: 'natal', name: 'Natal', group: 'seasonal', aliases: [ 'Presépio' ] },
+  { slug: 'pascoa', name: 'Páscoa', group: 'seasonal', aliases: [ 'Semana Santa', 'Ressurreição' ] },
+  { slug: 'quaresma', name: 'Quaresma', group: 'seasonal', aliases: [ 'Via Sacra' ] },
+  { slug: 'advento', name: 'Advento', group: 'seasonal' },
+  { slug: 'dia-das-maes', name: 'Dia das Mães', group: 'seasonal' }
+];
+
 async function seedAdminUser() {
   // db.ts has already loaded the root .env into process.env.
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
@@ -173,9 +222,36 @@ async function seedCategories() {
   console.log( `Categories seed complete (created ${ createdCategories } categories, ${ createdSubCategories } subcategories)` );
 }
 
+async function seedTags() {
+  let createdTags = 0;
+  let updatedTagAliases = 0;
+
+  for ( const item of TAG_SEEDS ) {
+    // Idempotent check by slug so existing tags edited in /admin are preserved.
+    const existing = await db.orm.public.Tag.first( { slug: item.slug } );
+    if ( !existing ) {
+      await db.orm.public.Tag.create( {
+        name: item.name,
+        slug: item.slug,
+        group: item.group,
+        aliases: item.aliases ?? []
+      } );
+      createdTags += 1;
+    } else if ( existing.aliases.length === 0 && item.aliases && item.aliases.length > 0 ) {
+      await db.orm.public.Tag.where( { id: existing.id } ).update( {
+        aliases: item.aliases
+      } );
+      updatedTagAliases += 1;
+    }
+  }
+
+  console.log( `Tags seed complete (created ${ createdTags } tags, backfilled aliases on ${ updatedTagAliases } tags)` );
+}
+
 async function seed() {
   await seedAdminUser();
   await seedCategories();
+  await seedTags();
 }
 
 try {

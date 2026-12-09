@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and } from '@prisma/orm-postgres/orm-client';
 import type { CategoryDeletionImpactDto, CategoryDeletionSelection, CategoryDto, CreateCategoryRequest, CreateSubCategoryRequest, DeleteCategoriesResultDto, DemoteCategoryRequest, PromoteSubCategoryRequest, SubCategoryDto, UpdateCategoryRequest, UpdateSubCategoryRequest } from '@sagrada-familia/contracts';
+import { isUniqueViolation } from '../prisma/pg-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 type PrismaOrm = PrismaService[ 'db' ][ 'orm' ];
@@ -11,15 +12,6 @@ interface InternalDeletionPlan {
   standaloneSubIds: number[];
   exclusiveProductIds: number[];
   multiCategoryProductIds: number[];
-}
-
-function isUniqueViolation( error: unknown ): boolean {
-  if ( !error || typeof error !== 'object' ) {
-    return false;
-  }
-
-  const candidate = error as { code?: unknown; cause?: { code?: unknown } };
-  return candidate.code === '23505' || candidate.cause?.code === '23505';
 }
 
 interface SubCategoryRow {

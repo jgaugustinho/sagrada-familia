@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'a228b439579ea60b591759c74d38c6fa0aec0365b9764b14c6272f43f552173e'>;
+  StorageHashBase<'b2d999ba67be459858b27969d68ab85fb2b6529544de7476a63bd3224e4cce4e'>;
 export type ExecutionHash =
   ExecutionHashBase<'ce5208cf88d08903cdf0bbbde260018e51f4c3ecd0676f28e20b1bca93b5b763'>;
 export type ProfileHash =
@@ -287,8 +287,8 @@ type FieldTypeOverrides = {
       };
       readonly Tag: {
         readonly group: {
-          readonly output: 'devotion' | 'occasion' | 'seasonal';
-          readonly input: 'devotion' | 'occasion' | 'seasonal';
+          readonly output: 'devotion' | 'sacrament' | 'seasonal';
+          readonly input: 'devotion' | 'sacrament' | 'seasonal';
         };
       };
     };
@@ -326,8 +326,8 @@ type ColumnTypeOverrides = {
     };
     readonly Tag: {
       readonly group: {
-        readonly output: 'devotion' | 'occasion' | 'seasonal';
-        readonly input: 'devotion' | 'occasion' | 'seasonal';
+        readonly output: 'devotion' | 'sacrament' | 'seasonal';
+        readonly input: 'devotion' | 'sacrament' | 'seasonal';
       };
     };
   };
@@ -477,6 +477,7 @@ export namespace Models {
     readonly [RelationKeys]?: 'category' | 'products';
   };
   export type public_Tag = {
+    aliases: FieldOutputTypes['public']['Tag']['aliases'];
     group: FieldOutputTypes['public']['Tag']['group'];
     id: FieldOutputTypes['public']['Tag']['id'];
     name: FieldOutputTypes['public']['Tag']['name'];
@@ -1406,6 +1407,16 @@ type ContractBase = Omit<
             };
             readonly Tag: {
               columns: {
+                readonly aliases: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', readonly []>;
+                  };
+                  readonly many: { readonly elementNullable: false };
+                };
                 readonly group: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -1488,7 +1499,7 @@ type ContractBase = Omit<
             };
             readonly TagGroup: {
               readonly kind: 'valueSet';
-              readonly values: readonly ['devotion', 'occasion', 'seasonal'];
+              readonly values: readonly ['devotion', 'sacrament', 'seasonal'];
             };
           };
         };
@@ -2330,6 +2341,11 @@ type ContractBase = Omit<
           };
           readonly Tag: {
             readonly fields: {
+              readonly aliases: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+                readonly many: { readonly elementNullable: false };
+              };
               readonly group: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -2364,6 +2380,7 @@ type ContractBase = Omit<
               readonly table: 'Tag';
               readonly namespaceId: 'public';
               readonly fields: {
+                readonly aliases: { readonly column: 'aliases' };
                 readonly group: { readonly column: 'group' };
                 readonly id: { readonly column: 'id' };
                 readonly name: { readonly column: 'name' };
@@ -2424,7 +2441,7 @@ type ContractBase = Omit<
             readonly codecId: 'pg/text@1';
             readonly members: readonly [
               { readonly name: 'DEVOTION'; readonly value: 'devotion' },
-              { readonly name: 'OCCASION'; readonly value: 'occasion' },
+              { readonly name: 'SACRAMENT'; readonly value: 'sacrament' },
               { readonly name: 'SEASONAL'; readonly value: 'seasonal' },
             ];
           };
@@ -2442,7 +2459,7 @@ type ContractBase = Omit<
           ];
           readonly TagGroup: readonly [
             { readonly name: 'DEVOTION'; readonly value: 'devotion' },
-            { readonly name: 'OCCASION'; readonly value: 'occasion' },
+            { readonly name: 'SACRAMENT'; readonly value: 'sacrament' },
             { readonly name: 'SEASONAL'; readonly value: 'seasonal' },
           ];
         };

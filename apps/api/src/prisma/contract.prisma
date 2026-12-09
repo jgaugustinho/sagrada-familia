@@ -2,9 +2,9 @@
 
 enum TagGroup {
   @@type("pg/text@1")
-  DEVOTION = "devotion"
-  OCCASION = "occasion"
-  SEASONAL = "seasonal"
+  DEVOTION  = "devotion"
+  SACRAMENT = "sacrament"
+  SEASONAL  = "seasonal"
 }
 
 enum AttributeType {
@@ -59,6 +59,7 @@ model Tag {
   name     String
   slug     String       @unique
   group    TagGroup
+  aliases  String[]     @default([])
   products ProductTag[]
 }
 

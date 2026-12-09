@@ -7,6 +7,7 @@ import LoginView from '@/views/LoginView.vue';
 import ModulePlaceholderView from '@/views/ModulePlaceholderView.vue';
 import ProductEditorView from '@/views/ProductEditorView.vue';
 import ProductListView from '@/views/ProductListView.vue';
+import TagsView from '@/views/TagsView.vue';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -83,8 +84,7 @@ const router = createRouter( {
         {
           path: 'tags',
           name: 'tags',
-          component: ModulePlaceholderView,
-          props: { moduleKey: 'tags' },
+          component: TagsView,
           meta: { title: 'Tags', section: 'Catálogo' }
         },
         {

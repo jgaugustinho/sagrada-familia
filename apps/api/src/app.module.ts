@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { TagsModule } from './tags/tags.module.js';
 
 @Module( {
   imports: [
@@ -12,7 +13,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
     } ),
     PrismaModule,
     AuthModule,
-    CategoriesModule
+    CategoriesModule,
+    TagsModule
   ]
 } )
 export class AppModule { }

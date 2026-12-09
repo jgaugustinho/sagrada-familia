@@ -1,0 +1,10 @@
+const PG_UNIQUE_VIOLATION_CODE = '23505';
+
+export function isUniqueViolation( error: unknown ): boolean {
+  if ( !error || typeof error !== 'object' ) {
+    return false;
+  }
+
+  const candidate = error as { code?: unknown; cause?: { code?: unknown } };
+  return candidate.code === PG_UNIQUE_VIOLATION_CODE || candidate.cause?.code === PG_UNIQUE_VIOLATION_CODE;
+}

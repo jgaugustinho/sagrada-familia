@@ -103,8 +103,8 @@
                 "value": "devotion"
               },
               {
-                "name": "OCCASION",
-                "value": "occasion"
+                "name": "SACRAMENT",
+                "value": "sacrament"
               },
               {
                 "name": "SEASONAL",
@@ -1361,6 +1361,16 @@
           },
           "Tag": {
             "fields": {
+              "aliases": {
+                "many": {
+                  "elementNullable": false
+                },
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "group": {
                 "nullable": false,
                 "type": {
@@ -1415,6 +1425,9 @@
             },
             "storage": {
               "fields": {
+                "aliases": {
+                  "column": "aliases"
+                },
                 "group": {
                   "column": "group"
                 },
@@ -2595,12 +2608,29 @@
             "Tag": {
               "checks": [
                 {
-                  "expression": "\"group\" IN ('devotion', 'occasion', 'seasonal')",
-                  "name": "Tag_group_check_81b2ab4d",
+                  "expression": "array_position(\"aliases\", NULL) IS NULL",
+                  "name": "Tag_aliases_elem_not_null_3676266c",
+                  "prefix": "Tag_aliases_elem_not_null"
+                },
+                {
+                  "expression": "\"group\" IN ('devotion', 'sacrament', 'seasonal')",
+                  "name": "Tag_group_check_e35f0453",
                   "prefix": "Tag_group_check"
                 }
               ],
               "columns": {
+                "aliases": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": []
+                  },
+                  "many": {
+                    "elementNullable": false
+                  },
+                  "nullable": false
+                },
                 "group": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -2711,7 +2741,7 @@
               "kind": "valueSet",
               "values": [
                 "devotion",
-                "occasion",
+                "sacrament",
                 "seasonal"
               ]
             }
@@ -2721,7 +2751,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "a228b439579ea60b591759c74d38c6fa0aec0365b9764b14c6272f43f552173e"
+    "storageHash": "b2d999ba67be459858b27969d68ab85fb2b6529544de7476a63bd3224e4cce4e"
   },
   "execution": {
     "executionHash": "ce5208cf88d08903cdf0bbbde260018e51f4c3ecd0676f28e20b1bca93b5b763",
