@@ -16,12 +16,12 @@
       "model": "Product",
       "namespace": "public"
     },
-    "ProductCategory": {
-      "model": "ProductCategory",
+    "ProductAttributeValue": {
+      "model": "ProductAttributeValue",
       "namespace": "public"
     },
-    "ProductFilterAttribute": {
-      "model": "ProductFilterAttribute",
+    "ProductCategory": {
+      "model": "ProductCategory",
       "namespace": "public"
     },
     "ProductImage": {
@@ -65,8 +65,12 @@
             "codecId": "pg/text@1",
             "members": [
               {
-                "name": "TEXT",
-                "value": "text"
+                "name": "OPTIONS",
+                "value": "options"
+              },
+              {
+                "name": "FREE_TEXT",
+                "value": "free_text"
               },
               {
                 "name": "NUMERIC",
@@ -123,6 +127,13 @@
                   "kind": "scalar"
                 }
               },
+              "isFilterable": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "name": {
                 "nullable": false,
                 "type": {
@@ -169,7 +180,7 @@
               }
             },
             "relations": {
-              "filterAssignments": {
+              "productAssignments": {
                 "cardinality": "1:N",
                 "on": {
                   "localFields": [
@@ -180,7 +191,7 @@
                   ]
                 },
                 "to": {
-                  "model": "ProductFilterAttribute",
+                  "model": "ProductAttributeValue",
                   "namespace": "public"
                 }
               },
@@ -204,6 +215,9 @@
               "fields": {
                 "id": {
                   "column": "id"
+                },
+                "isFilterable": {
+                  "column": "isFilterable"
                 },
                 "name": {
                   "column": "name"
@@ -458,6 +472,21 @@
               }
             },
             "relations": {
+              "attributeValues": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "productId"
+                  ]
+                },
+                "to": {
+                  "model": "ProductAttributeValue",
+                  "namespace": "public"
+                }
+              },
               "categories": {
                 "cardinality": "1:N",
                 "on": {
@@ -470,21 +499,6 @@
                 },
                 "to": {
                   "model": "ProductCategory",
-                  "namespace": "public"
-                }
-              },
-              "filterAttributes": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "productId"
-                  ]
-                },
-                "to": {
-                  "model": "ProductFilterAttribute",
                   "namespace": "public"
                 }
               },
@@ -601,6 +615,113 @@
               "table": "Product"
             }
           },
+          "ProductAttributeValue": {
+            "fields": {
+              "attributeId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "booleanValue": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "numericValue": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "productId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "textValue": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "textValues": {
+                "many": {
+                  "elementNullable": false
+                },
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "attribute": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "attributeId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Attribute",
+                  "namespace": "public"
+                }
+              },
+              "product": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "productId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Product",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "attributeId": {
+                  "column": "attributeId"
+                },
+                "booleanValue": {
+                  "column": "booleanValue"
+                },
+                "numericValue": {
+                  "column": "numericValue"
+                },
+                "productId": {
+                  "column": "productId"
+                },
+                "textValue": {
+                  "column": "textValue"
+                },
+                "textValues": {
+                  "column": "textValues"
+                }
+              },
+              "namespaceId": "public",
+              "table": "ProductAttributeValue"
+            }
+          },
           "ProductCategory": {
             "fields": {
               "categoryId": {
@@ -673,103 +794,6 @@
               },
               "namespaceId": "public",
               "table": "ProductCategory"
-            }
-          },
-          "ProductFilterAttribute": {
-            "fields": {
-              "attributeId": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/int4@1",
-                  "kind": "scalar"
-                }
-              },
-              "booleanValue": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/bool@1",
-                  "kind": "scalar"
-                }
-              },
-              "numericValue": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/float8@1",
-                  "kind": "scalar"
-                }
-              },
-              "productId": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/int4@1",
-                  "kind": "scalar"
-                }
-              },
-              "textValues": {
-                "many": {
-                  "elementNullable": false
-                },
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              }
-            },
-            "relations": {
-              "attribute": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "attributeId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "Attribute",
-                  "namespace": "public"
-                }
-              },
-              "product": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "productId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "Product",
-                  "namespace": "public"
-                }
-              }
-            },
-            "storage": {
-              "fields": {
-                "attributeId": {
-                  "column": "attributeId"
-                },
-                "booleanValue": {
-                  "column": "booleanValue"
-                },
-                "numericValue": {
-                  "column": "numericValue"
-                },
-                "productId": {
-                  "column": "productId"
-                },
-                "textValues": {
-                  "column": "textValues"
-                }
-              },
-              "namespaceId": "public",
-              "table": "ProductFilterAttribute"
             }
           },
           "ProductImage": {
@@ -1508,8 +1532,8 @@
             "Attribute": {
               "checks": [
                 {
-                  "expression": "\"type\" IN ('text', 'numeric', 'boolean')",
-                  "name": "Attribute_type_check_8cd0b9cc",
+                  "expression": "\"type\" IN ('options', 'free_text', 'numeric', 'boolean')",
+                  "name": "Attribute_type_check_0a5e8d18",
                   "prefix": "Attribute_type_check"
                 },
                 {
@@ -1525,6 +1549,15 @@
                   "default": {
                     "expression": "autoincrement()",
                     "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "isFilterable": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": true
                   },
                   "nullable": false
                 },
@@ -1793,6 +1826,139 @@
                 }
               ]
             },
+            "ProductAttributeValue": {
+              "checks": [
+                {
+                  "expression": "array_position(\"textValues\", NULL) IS NULL",
+                  "name": "ProductAttributeValue_textValues_elem_not_null_810efcf0",
+                  "prefix": "ProductAttributeValue_textValues_elem_not_null"
+                }
+              ],
+              "columns": {
+                "attributeId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "booleanValue": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "nullable": true
+                },
+                "numericValue": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "productId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "textValue": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "textValues": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": []
+                  },
+                  "many": {
+                    "elementNullable": false
+                  },
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "ProductAttributeValue_attributeId_idx_58ec5fae"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "attributeId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ProductAttributeValue"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Attribute"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "ProductAttributeValue_productId_idx_5858600a"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "productId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ProductAttributeValue"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Product"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "attributeId"
+                  ],
+                  "name": "ProductAttributeValue_attributeId_idx_58ec5fae",
+                  "prefix": "ProductAttributeValue_attributeId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "productId"
+                  ],
+                  "name": "ProductAttributeValue_productId_idx_5858600a",
+                  "prefix": "ProductAttributeValue_productId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "attributeId",
+                    "booleanValue"
+                  ],
+                  "name": "pav_attr_bool_idx_8c0c19d4",
+                  "prefix": "pav_attr_bool_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "attributeId",
+                    "numericValue"
+                  ],
+                  "name": "pav_attr_num_idx_bdff13e8",
+                  "prefix": "pav_attr_num_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "productId",
+                  "attributeId"
+                ]
+              },
+              "uniques": []
+            },
             "ProductCategory": {
               "columns": {
                 "categoryId": {
@@ -1879,134 +2045,6 @@
                 "columns": [
                   "productId",
                   "categoryId"
-                ]
-              },
-              "uniques": []
-            },
-            "ProductFilterAttribute": {
-              "checks": [
-                {
-                  "expression": "array_position(\"textValues\", NULL) IS NULL",
-                  "name": "ProductFilterAttribute_textValues_elem_not_null_810efcf0",
-                  "prefix": "ProductFilterAttribute_textValues_elem_not_null"
-                }
-              ],
-              "columns": {
-                "attributeId": {
-                  "codecId": "pg/int4@1",
-                  "dataType": "pg/int4",
-                  "nullable": false
-                },
-                "booleanValue": {
-                  "codecId": "pg/bool@1",
-                  "dataType": "pg/bool",
-                  "nullable": true
-                },
-                "numericValue": {
-                  "codecId": "pg/float8@1",
-                  "dataType": "pg/float8",
-                  "nullable": true
-                },
-                "productId": {
-                  "codecId": "pg/int4@1",
-                  "dataType": "pg/int4",
-                  "nullable": false
-                },
-                "textValues": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "default": {
-                    "kind": "literal",
-                    "value": []
-                  },
-                  "many": {
-                    "elementNullable": false
-                  },
-                  "nullable": false
-                }
-              },
-              "foreignKeys": [
-                {
-                  "index": {
-                    "name": "ProductFilterAttribute_attributeId_idx_58ec5fae"
-                  },
-                  "onDelete": "cascade",
-                  "source": {
-                    "columns": [
-                      "attributeId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "ProductFilterAttribute"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "Attribute"
-                  }
-                },
-                {
-                  "index": {
-                    "name": "ProductFilterAttribute_productId_idx_5858600a"
-                  },
-                  "onDelete": "cascade",
-                  "source": {
-                    "columns": [
-                      "productId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "ProductFilterAttribute"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "Product"
-                  }
-                }
-              ],
-              "indexes": [
-                {
-                  "columns": [
-                    "attributeId"
-                  ],
-                  "name": "ProductFilterAttribute_attributeId_idx_58ec5fae",
-                  "prefix": "ProductFilterAttribute_attributeId_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "productId"
-                  ],
-                  "name": "ProductFilterAttribute_productId_idx_5858600a",
-                  "prefix": "ProductFilterAttribute_productId_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "attributeId",
-                    "booleanValue"
-                  ],
-                  "name": "pfa_attr_bool_idx_8c0c19d4",
-                  "prefix": "pfa_attr_bool_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "attributeId",
-                    "numericValue"
-                  ],
-                  "name": "pfa_attr_num_idx_bdff13e8",
-                  "prefix": "pfa_attr_num_idx",
-                  "unique": false
-                }
-              ],
-              "primaryKey": {
-                "columns": [
-                  "productId",
-                  "attributeId"
                 ]
               },
               "uniques": []
@@ -2724,7 +2762,8 @@
             "AttributeType": {
               "kind": "valueSet",
               "values": [
-                "text",
+                "options",
+                "free_text",
                 "numeric",
                 "boolean"
               ]
@@ -2751,7 +2790,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "b2d999ba67be459858b27969d68ab85fb2b6529544de7476a63bd3224e4cce4e"
+    "storageHash": "2668662632e5f04fb06c33a3de5f87aca6a36978346734916d88370c8df49228"
   },
   "execution": {
     "executionHash": "ce5208cf88d08903cdf0bbbde260018e51f4c3ecd0676f28e20b1bca93b5b763",

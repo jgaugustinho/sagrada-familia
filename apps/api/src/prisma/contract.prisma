@@ -9,9 +9,10 @@ enum TagGroup {
 
 enum AttributeType {
   @@type("pg/text@1")
-  TEXT    = "text"
-  NUMERIC = "numeric"
-  BOOLEAN = "boolean"
+  OPTIONS   = "options"
+  FREE_TEXT = "free_text"
+  NUMERIC   = "numeric"
+  BOOLEAN   = "boolean"
 }
 
 enum ProductStatus {
@@ -70,7 +71,8 @@ model Attribute {
   type               AttributeType
   values             String[]                       @default([])
   unit               String?
-  filterAssignments  ProductFilterAttribute[]
+  isFilterable       Boolean                        @default(true)
+  productAssignments ProductAttributeValue[]
   variantAssignments ProductVariantAttributeValue[]
 }
 
@@ -95,7 +97,7 @@ model Product {
   categories          ProductCategory[]
   subCategories       ProductSubCategory[]
   tags                ProductTag[]
-  filterAttributes    ProductFilterAttribute[]
+  attributeValues     ProductAttributeValue[]
 
   @@index([status])
   @@index([priceCents])
@@ -164,9 +166,10 @@ model ProductTag {
   @@index([tagId])
 }
 
-model ProductFilterAttribute {
+model ProductAttributeValue {
   productId    Int
   attributeId  Int
+  textValue    String?
   textValues   String[]  @default([])
   numericValue Float?
   booleanValue Boolean?
@@ -175,8 +178,8 @@ model ProductFilterAttribute {
 
   @@id([productId, attributeId])
   @@index([attributeId])
-  @@index([attributeId, numericValue], name: "pfa_attr_num_idx")
-  @@index([attributeId, booleanValue], name: "pfa_attr_bool_idx")
+  @@index([attributeId, numericValue], name: "pav_attr_num_idx")
+  @@index([attributeId, booleanValue], name: "pav_attr_bool_idx")
 }
 
 model ProductVariantAttributeValue {

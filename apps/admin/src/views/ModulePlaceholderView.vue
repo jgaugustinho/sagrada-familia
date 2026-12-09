@@ -61,7 +61,7 @@
 <script setup lang="ts">
   import type { Component } from 'vue';
   import { computed } from 'vue';
-  import { ArrowLeft, BarChart3, CheckCircle2, Settings, ShoppingBag, SlidersHorizontal, TicketPercent, Users } from '@lucide/vue';
+  import { ArrowLeft, BarChart3, CheckCircle2, Settings, ShoppingBag, TicketPercent, Users } from '@lucide/vue';
   import { RouterLink } from 'vue-router';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
@@ -76,7 +76,7 @@
 
   const config = computed( () => modulePlaceholders[ props.moduleKey ] );
 
-  type AdminModuleKey = 'attributes' | 'orders' | 'clients' | 'coupons' | 'reports' | 'settings';
+  type AdminModuleKey = 'orders' | 'clients' | 'coupons' | 'reports' | 'settings';
 
   interface ModulePlaceholderConfig {
     key: AdminModuleKey;
@@ -92,22 +92,6 @@
   }
 
   const modulePlaceholders: Record<AdminModuleKey, ModulePlaceholderConfig> = {
-    attributes: {
-      key: 'attributes',
-      section: 'Catálogo',
-      eyebrow: 'ESPECIFICAÇÕES',
-      title: 'Atributos',
-      subtitle: 'Definição de materiais, tamanhos, acabamentos e filtros do catálogo.',
-      icon: SlidersHorizontal,
-      statusLabel: 'Em desenvolvimento',
-      summary: 'Este módulo reunirá os atributos técnicos e filtros usados na página de catálogo e nas variações dos produtos.',
-      plannedFeatures: [
-        'Cadastro e manutenção de grupos e opções de atributos (CRUD)',
-        'Configuração de exibição em lista, pílulas ou amostras de cor',
-        'Associação de grupos filtráveis a cada categoria da loja',
-        'Padronização de especificações como material, altura e banho'
-      ]
-    },
     orders: {
       key: 'orders',
       section: 'Comercial',

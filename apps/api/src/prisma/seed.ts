@@ -21,6 +21,15 @@ interface SeedTag {
   aliases?: string[];
 }
 
+interface SeedAttribute {
+  slug: string;
+  name: string;
+  type: 'options' | 'free_text' | 'numeric' | 'boolean';
+  values: string[];
+  unit: string | null;
+  isFilterable: boolean;
+}
+
 const CATEGORY_SEEDS: SeedCategory[] = [
   {
     slug: 'imagens',
@@ -164,6 +173,113 @@ const TAG_SEEDS: SeedTag[] = [
   { slug: 'dia-das-maes', name: 'Dia das Mães', group: 'seasonal' }
 ];
 
+const ATTRIBUTE_SEEDS: SeedAttribute[] = [
+  {
+    slug: 'material',
+    name: 'Material',
+    type: 'options',
+    values: [
+      'Resina',
+      'Gesso',
+      'Madeira',
+      'Pó de Mármore',
+      'Cristal',
+      'Pérola',
+      'Hematita',
+      'Aço Inox',
+      'Porcelana',
+      'Algodão',
+      'Cera Natural',
+      'Couro Legítimo',
+      'Silicone'
+    ],
+    unit: null,
+    isFilterable: true
+  },
+  {
+    slug: 'tamanho',
+    name: 'Tamanho',
+    type: 'options',
+    values: [ 'P', 'M', 'G', 'GG' ],
+    unit: null,
+    isFilterable: true
+  },
+  {
+    slug: 'acabamento',
+    name: 'Acabamento',
+    type: 'options',
+    values: [
+      'Pintura Clássica',
+      'Ouro Envelhecido',
+      'Marfim Sacro',
+      'Policromia Artesanal',
+      'Filetes em Ouro',
+      'Acabamento Perolado',
+      'Branco Provençal',
+      'Dourado Antigo',
+      'Moldura Dourada',
+      'Moldura Carvalho',
+      'Imbuia Escura',
+      'Nogueira Clara',
+      'Pérola Branca',
+      'Cristal Champagne'
+    ],
+    unit: null,
+    isFilterable: true
+  },
+  {
+    slug: 'cor',
+    name: 'Cor',
+    type: 'options',
+    values: [
+      'Azul Celeste',
+      'Rosa Nude',
+      'Azul Pastel',
+      'Rosa Claro',
+      'Marrom Café',
+      'Off-White',
+      'Bordô Litúrgico',
+      'Preto',
+      'Couro Caramelo',
+      'Couro Tabaco'
+    ],
+    unit: null,
+    isFilterable: true
+  },
+  {
+    slug: 'aroma',
+    name: 'Aroma',
+    type: 'options',
+    values: [ 'Mirra & Incenso', 'Lavanda Suave', 'Sem Perfume' ],
+    unit: null,
+    isFilterable: true
+  },
+  {
+    slug: 'kit',
+    name: 'Kit / Embalagem',
+    type: 'options',
+    values: [ 'Unitário', 'Kit 10 un.', 'Kit 20 un.', 'Kit 30 un.' ],
+    unit: null,
+    isFilterable: true
+  },
+  {
+    slug: 'altura',
+    name: 'Altura',
+    type: 'numeric',
+    values: [],
+    unit: 'cm',
+    isFilterable: true
+  },
+  {
+    slug: 'peso',
+    name: 'Peso',
+    type: 'numeric',
+    values: [],
+    unit: 'g',
+    isFilterable: false
+  }
+];
+
 async function seedAdminUser() {
   // db.ts has already loaded the root .env into process.env.
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
@@ -248,10 +364,33 @@ async function seedTags() {
   console.log( `Tags seed complete (created ${ createdTags } tags, backfilled aliases on ${ updatedTagAliases } tags)` );
 }
 
+async function seedAttributes() {
+  let createdAttributes = 0;
+
+  for ( const item of ATTRIBUTE_SEEDS ) {
+    // Idempotent check by slug so existing attributes edited in /admin are preserved.
+    const existing = await db.orm.public.Attribute.first( { slug: item.slug } );
+    if ( !existing ) {
+      await db.orm.public.Attribute.create( {
+        name: item.name,
+        slug: item.slug,
+        type: item.type,
+        values: item.values,
+        unit: item.unit,
+        isFilterable: item.isFilterable
+      } );
+      createdAttributes += 1;
+    }
+  }
+
+  console.log( `Attributes seed complete (created ${ createdAttributes } attributes)` );
+}
+
 async function seed() {
   await seedAdminUser();
   await seedCategories();
   await seedTags();
+  await seedAttributes();
 }
 
 try {

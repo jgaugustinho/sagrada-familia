@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import DashboardLayout from '@/layouts/DashboardLayout.vue';
+import AttributesView from '@/views/AttributesView.vue';
 import DashboardOverviewView from '@/views/DashboardOverviewView.vue';
 import CategoriesView from '@/views/CategoriesView.vue';
 import LoginView from '@/views/LoginView.vue';
@@ -90,8 +91,7 @@ const router = createRouter( {
         {
           path: 'atributos',
           name: 'attributes',
-          component: ModulePlaceholderView,
-          props: { moduleKey: 'attributes' },
+          component: AttributesView,
           meta: { title: 'Atributos', section: 'Catálogo' }
         },
         {
