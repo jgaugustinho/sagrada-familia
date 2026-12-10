@@ -11,8 +11,8 @@
 
         <Tooltip v-else>
           <TooltipTrigger :as-child="true">
-            <RouterLink aria-label="Visão Geral — Sagrada Família" class="mx-auto w-10 h-10 rounded-xl border border-gold-bright/35 bg-gold-bright/10 text-gold-bright flex items-center justify-center font-serif text-lg font-semibold hover:bg-gold-bright/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright" :to="{ name: 'dashboard' }" @click="handleNavigate">
-              <span aria-hidden="true">†</span>
+            <RouterLink aria-label="Visão Geral — Sagrada Família" class="mx-auto w-10 h-10 rounded-xl border border-gold-bright/35 bg-gold-bright/10 flex items-center justify-center hover:bg-gold-bright/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright" :to="{ name: 'dashboard' }" @click="handleNavigate">
+              <img alt="" aria-hidden="true" class="logo-gold block size-6 object-contain" src="/storefront-favicon.png" />
             </RouterLink>
           </TooltipTrigger>
 
