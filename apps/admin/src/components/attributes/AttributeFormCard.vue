@@ -376,7 +376,7 @@
   import { Switch } from '@/components/ui/switch';
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
   import type { AttributeFormMode, AttributeFormState } from '@/composables/useAttributesPage';
-  import { slugifyText } from '@/data/catalog-taxonomy';
+  import { slugifyText } from '@sagrada-familia/contracts';
   import { ATTRIBUTE_TYPE_META, ATTRIBUTE_TYPE_OPTIONS, NUMERIC_UNIT_SUGGESTIONS } from '@/lib/attribute-types';
 
   const props = defineProps<{

@@ -2,9 +2,8 @@ import axios from 'axios';
 import { computed, reactive, ref, watch } from 'vue';
 import { PAGE_SIZE_OPTIONS, type PageSizeOption } from '@/components/table/types';
 import { usePersistedState } from '@/composables/usePersistedState';
-import { normalizeSearchText, slugifyText } from '@/data/catalog-taxonomy';
+import { CATEGORY_DESCRIPTION_MAX_LENGTH, CATEGORY_EYEBROW_MAX_LENGTH, CATEGORY_NAME_MAX_LENGTH, CATEGORY_SLUG_MAX_LENGTH, CATEGORY_SLUG_REGEX, normalizeBasicSearchText, slugifyText, type CategoryDeletionImpactDto, type CategoryDeletionSelection, type CategoryDto, type DeleteCategoriesResultDto, type SubCategoryDto } from '@sagrada-familia/contracts';
 import { analyzeCategoryDeletionApi, createCategoryApi, createSubCategoryApi, deleteCategoriesApi, demoteCategoryApi, fetchCategoriesApi, promoteSubCategoryApi, updateCategoryApi, updateSubCategoryApi } from '@/lib/categories-api';
-import { CATEGORY_DESCRIPTION_MAX_LENGTH, CATEGORY_EYEBROW_MAX_LENGTH, CATEGORY_NAME_MAX_LENGTH, CATEGORY_SLUG_MAX_LENGTH, CATEGORY_SLUG_REGEX, type CategoryDeletionImpactDto, type CategoryDeletionSelection, type CategoryDto, type DeleteCategoriesResultDto, type SubCategoryDto } from '@sagrada-familia/contracts';
 
 export type CategoryFormMode = 'create' | 'edit';
 
@@ -544,7 +543,7 @@ export const useCategoriesPage = () => {
   };
 
   // Search, tree expansion & pagination
-  const normalizedQuery = computed<string>( () => normalizeSearchText( searchQuery.value ) );
+  const normalizedQuery = computed<string>( () => normalizeBasicSearchText( searchQuery.value ) );
 
   const filteredEntries = computed<FilteredCategoryEntry[]>( () => {
     const query = normalizedQuery.value;
@@ -563,11 +562,11 @@ export const useCategoriesPage = () => {
         category.slug,
         category.eyebrow,
         category.description
-      ].map( normalizeSearchText ).join( ' ' );
+      ].map( normalizeBasicSearchText ).join( ' ' );
       const categoryMatches = categoryHaystack.includes( query );
 
       const matchingSubs = category.subCategories.filter( ( sub ) => {
-        const subHaystack = [ sub.name, sub.slug ].map( normalizeSearchText ).join( ' ' );
+        const subHaystack = [ sub.name, sub.slug ].map( normalizeBasicSearchText ).join( ' ' );
         return subHaystack.includes( query );
       } );
 

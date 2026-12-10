@@ -1,9 +1,8 @@
 import axios from 'axios';
 import { computed, reactive, ref, watch } from 'vue';
-import { matchesCatalogSearch, normalizeBasicSearchText, normalizeCatalogSearchText, TAG_ALIAS_MAX_LENGTH, TAG_ALIASES_MAX_COUNT, TAG_GROUPS, TAG_NAME_MAX_LENGTH, TAG_SLUG_MAX_LENGTH, TAG_SLUG_REGEX, type DeleteTagsResultDto, type TagDto, type TagGroup } from '@sagrada-familia/contracts';
+import { matchesCatalogSearch, normalizeBasicSearchText, normalizeCatalogSearchText, slugifyText, TAG_ALIAS_MAX_LENGTH, TAG_ALIASES_MAX_COUNT, TAG_GROUPS, TAG_NAME_MAX_LENGTH, TAG_SLUG_MAX_LENGTH, TAG_SLUG_REGEX, type DeleteTagsResultDto, type TagDto, type TagGroup } from '@sagrada-familia/contracts';
 import { PAGE_SIZE_OPTIONS, type PageSizeOption } from '@/components/table/types';
 import { usePersistedState } from '@/composables/usePersistedState';
-import { slugifyText } from '@/data/catalog-taxonomy';
 import { TAG_GROUP_META } from '@/lib/tag-groups';
 import { createTagApi, deleteTagsApi, fetchTagsApi, updateTagApi } from '@/lib/tags-api';
 

@@ -223,7 +223,7 @@
   import TagSeoSection from '@/components/tags/TagSeoSection.vue';
   import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
   import type { TagFormMode, TagFormState } from '@/composables/useTagsPage';
-  import { slugifyText } from '@/data/catalog-taxonomy';
+  import { slugifyText } from '@sagrada-familia/contracts';
   import { TAG_GROUP_META, TAG_GROUP_OPTIONS } from '@/lib/tag-groups';
 
   const props = defineProps<{

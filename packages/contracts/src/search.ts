@@ -6,6 +6,23 @@ export function normalizeBasicSearchText( value: string ): string {
     .trim();
 }
 
+export function slugifyText( value: string ): string {
+  return normalizeBasicSearchText( value )
+    .replace( /&/g, 'e' )
+    .replace( /[^a-z0-9]+/g, '-' )
+    .replace( /^-+|-+$/g, '' );
+}
+
+export function toSkuSegment( value: string, maxLength = 6 ): string {
+  const normalized = value
+    .normalize( 'NFD' )
+    .replace( /[\u0300-\u036f]/g, '' )
+    .toUpperCase()
+    .replace( /[^A-Z0-9]+/g, '' );
+
+  return normalized.slice( 0, maxLength ) || 'VAR';
+}
+
 export function normalizeCatalogSearchText( value: string ): string {
   return normalizeBasicSearchText( value )
     .replace( /[./_-]+/g, ' ' )

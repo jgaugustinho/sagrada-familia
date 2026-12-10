@@ -2,10 +2,9 @@ import axios from 'axios';
 import { computed, reactive, ref, watch } from 'vue';
 import { PAGE_SIZE_OPTIONS, type PageSizeOption } from '@/components/table/types';
 import { usePersistedState } from '@/composables/usePersistedState';
-import { slugifyText } from '@/data/catalog-taxonomy';
+import { ATTRIBUTE_NAME_MAX_LENGTH, ATTRIBUTE_SLUG_MAX_LENGTH, ATTRIBUTE_SLUG_REGEX, ATTRIBUTE_TYPES, ATTRIBUTE_UNIT_MAX_LENGTH, ATTRIBUTE_VALUE_MAX_LENGTH, ATTRIBUTE_VALUES_MAX_COUNT, matchesCatalogSearch, normalizeBasicSearchText, normalizeCatalogSearchText, slugifyText, type AttributeDeletionImpactDto, type AttributeDto, type AttributeType, type AttributeUpdateImpactDto, type CreateAttributeRequest, type DeleteAttributesResultDto, type UpdateAttributeRequest } from '@sagrada-familia/contracts';
 import { ATTRIBUTE_TYPE_META } from '@/lib/attribute-types';
 import { analyzeAttributeDeletionImpactApi, analyzeAttributeUpdateImpactApi, createAttributeApi, deleteAttributesApi, fetchAttributesApi, updateAttributeApi } from '@/lib/attributes-api';
-import { ATTRIBUTE_NAME_MAX_LENGTH, ATTRIBUTE_SLUG_MAX_LENGTH, ATTRIBUTE_SLUG_REGEX, ATTRIBUTE_TYPES, ATTRIBUTE_UNIT_MAX_LENGTH, ATTRIBUTE_VALUE_MAX_LENGTH, ATTRIBUTE_VALUES_MAX_COUNT, matchesCatalogSearch, normalizeBasicSearchText, normalizeCatalogSearchText, type AttributeDeletionImpactDto, type AttributeDto, type AttributeType, type AttributeUpdateImpactDto, type CreateAttributeRequest, type DeleteAttributesResultDto, type UpdateAttributeRequest } from '@sagrada-familia/contracts';
 
 export type AttributeFormMode = 'create' | 'edit';
 export type AttributeTypeFilter = 'all' | AttributeType;
