@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6">
     <PageHeader :eyebrow="isEditMode ? 'EDIÇÃO DE PRODUTO' : 'CADASTRO DE PRODUTO'" :title="pageTitle" :subtitle="pageSubtitle">
-      <template v-if="isEditMode && !notFound" #subtitle>
+      <template v-if="isEditMode && !notFound && !isLoading && !loadError" #subtitle>
         <Badge variant="outline" class="rounded-full border-gold-light/60 bg-card/90 px-3 py-1 text-xs font-semibold text-gold-dark shadow-warm-sm">
           <Layers class="size-3.5" aria-hidden="true" v-if="form.hasVariants" />
           <Tag class="size-3.5" aria-hidden="true" v-else />
@@ -19,8 +19,44 @@
       </template>
     </PageHeader>
 
+    <!-- Loading State -->
+    <Card class="bg-card/95 border-gold-light/35 shadow-warm-md py-0 gap-0" v-if="isLoading">
+      <CardContent class="p-10 text-center space-y-3">
+        <Loader2 class="size-8 animate-spin text-primary mx-auto" aria-hidden="true" />
+        <p class="text-sm font-medium text-muted-foreground">
+          Carregando dados do produto e catálogo...
+        </p>
+      </CardContent>
+    </Card>
+
+    <!-- Error State -->
+    <Card class="relative overflow-hidden bg-card/95 border-gold-light/35 shadow-warm-md py-0 gap-0" v-else-if="loadError">
+      <FolioCorners />
+
+      <CardContent class="relative z-10 p-8 sm:p-10 text-center max-w-xl mx-auto space-y-4">
+        <span class="mx-auto size-14 rounded-2xl bg-destructive/10 border border-destructive/30 text-destructive flex items-center justify-center shadow-warm-sm" aria-hidden="true">
+          <AlertCircle class="size-6" />
+        </span>
+
+        <h2 class="font-serif text-2xl font-semibold text-foreground">
+          Não foi possível carregar o editor
+        </h2>
+
+        <p class="text-sm text-muted-foreground leading-relaxed">
+          {{ loadError }}
+        </p>
+
+        <div class="pt-2 flex flex-wrap items-center justify-center gap-2">
+          <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" @click="reload">
+            <RotateCcw class="size-4" aria-hidden="true" />
+            <span>Tentar novamente</span>
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+
     <!-- Not Found State -->
-    <Card class="relative overflow-hidden bg-card/95 border-gold-light/35 shadow-warm-md py-0 gap-0" v-if="notFound">
+    <Card class="relative overflow-hidden bg-card/95 border-gold-light/35 shadow-warm-md py-0 gap-0" v-else-if="notFound">
       <FolioCorners />
 
       <CardContent class="relative z-10 p-8 sm:p-10 text-center max-w-xl mx-auto space-y-4">
@@ -50,25 +86,27 @@
     <!-- Main 2-Column Editorial Layout -->
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start" v-else>
       <!-- Left Primary Column (8 cols) -->
-      <div class="xl:col-span-8 space-y-6 min-w-0">
-        <ProductIdentityCard v-model:short-description="form.shortDescription" v-model:long-description-html="form.longDescriptionHtml" :name="form.name" :slug="form.slug" :is-slug-manual="isSlugManual" :errors="validationErrors" @update:name="form.name = $event" @update:slug-manual="setSlugManual" @regenerate-slug="regenerateSlug" />
+      <div class="xl:col-span-8 space-y-6 min-w-0" :inert="isSaving || isDuplicating" :class="isSaving || isDuplicating ? 'opacity-75 transition-opacity' : ''">
+        <ProductIdentityCard v-model:short-description="form.shortDescription" v-model:long-description-html="form.longDescriptionHtml" :name="form.name" :slug="form.slug" :is-slug-manual="isSlugManual" :slug-availability="slugAvailability" :errors="validationErrors" @update:name="form.name = $event" @update:slug-manual="setSlugManual" @regenerate-slug="regenerateSlug" />
 
-        <ProductGalleryCard :images="form.images" :product-name="form.name" :error="validationErrors.images" @update:images="form.images = $event" />
+        <ProductGalleryCard :images="form.images" :product-name="form.name" @update:images="form.images = $event" />
 
-        <ProductPricingVariantsCard :has-variants="form.hasVariants" :product-name="form.name" :price-cents="form.priceCents" :compare-at-price-cents="form.compareAtPriceCents" :sku="form.sku" :is-sku-manual="isSkuManual" :stock="form.stock" :track-stock="form.trackStock" :price-range="effectivePriceRangeCents" :effective-stock="effectiveStock" :variant-attributes="form.variantAttributes" :filter-attribute-ids="filterAttributeIds" :variants="form.variants" :images="form.images" :errors="validationErrors" @update:has-variants="form.hasVariants = $event" @update:price-cents="form.priceCents = $event" @update:compare-at-price-cents="form.compareAtPriceCents = $event" @update:sku-manual="setSkuManual" @regenerate-sku="regenerateSimpleSku" @update:stock="form.stock = $event" @update:track-stock="setTrackStock" @update:variant-attributes="form.variantAttributes = $event" @update:variants="form.variants = $event" @update:images="form.images = $event" @move-attribute-from-filter="moveAttributeFromFilterToVariant" @sync-matrix="syncVariantMatrix" @apply-price-all="applyPriceToAllVariants" @apply-stock-all="applyStockToAllVariants" @set-all-active="setAllVariantsActive" />
+        <ProductPricingVariantsCard :has-variants="form.hasVariants" :product-name="form.name" :price-cents="form.priceCents" :compare-at-price-cents="form.compareAtPriceCents" :sku="form.sku" :stock="form.stock" :track-stock="form.trackStock" :price-range="effectivePriceRangeCents" :effective-stock="effectiveStock" :available-attributes="availableAttributes" :variant-attribute="form.variantAttribute" :filter-attribute-ids="filterAttributeIds" :variants="form.variants" :images="form.images" :errors="validationErrors" @update:has-variants="form.hasVariants = $event" @update:price-cents="form.priceCents = $event" @update:compare-at-price-cents="form.compareAtPriceCents = $event" @update:stock="form.stock = $event" @update:track-stock="setTrackStock" @update:variant-attribute="form.variantAttribute = $event" @update:variants="form.variants = $event" @update:images="form.images = $event" @move-attribute-from-filter="moveAttributeFromFilterToVariant" @sync-matrix="syncVariantMatrix" @apply-price-all="applyPriceToAllVariants" @apply-stock-all="applyStockToAllVariants" @set-all-active="setAllVariantsActive" />
 
         <ProductSeoCard v-model:seo-title="form.seoTitle" v-model:seo-description="form.seoDescription" :fallback-name="form.name" :fallback-short-description="form.shortDescription" :slug="normalizedSlug || form.slug" :cover-image-url="coverImageUrl" :price-range="effectivePriceRangeCents" :effective-stock="effectiveStock" />
       </div>
 
       <!-- Right Sidebar Column (4 cols) -->
       <aside class="xl:col-span-4 space-y-6 min-w-0">
-        <ProductStatusCard :status="form.status" :saved-status="loadedProduct?.status" :is-edit-mode="isEditMode" :is-dirty="isDirty" :can-save-draft="canSaveDraft" :validation-errors="validationErrors" :created-at="loadedProduct?.createdAt" :updated-at="loadedProduct?.updatedAt" @update:status="form.status = $event" @save="handlePrimaryHeaderAction" @duplicate="duplicateCurrentForm" />
+        <ProductStatusCard :status="form.status" :saved-status="loadedProduct?.status" :is-edit-mode="isEditMode" :is-dirty="isDirty" :can-save-draft="canSaveDraft" :is-saving="isSaving" :is-duplicating="isDuplicating" :validation-errors="validationErrors" :created-at="loadedProduct?.createdAt" :updated-at="loadedProduct?.updatedAt" @update:status="form.status = $event" @save="handlePrimaryHeaderAction" @duplicate="requestDuplicate" />
 
-        <ProductCategoriesCard :categories="form.categories" :error="validationErrors.categories" @update:categories="form.categories = $event" />
+        <div class="space-y-6" :inert="isSaving || isDuplicating" :class="isSaving || isDuplicating ? 'opacity-75 transition-opacity' : ''">
+          <ProductCategoriesCard :available-categories="availableCategories" :categories="form.categories" :error="validationErrors.categories" @update:categories="form.categories = $event" />
 
-        <ProductFilterAttributesCard :filter-attributes="form.filterAttributes" :variant-attribute-ids="variantAttributeIds" @update:filter-attributes="form.filterAttributes = $event" />
+          <ProductFilterAttributesCard :available-attributes="availableAttributes" :filter-attributes="form.filterAttributes" :variant-attribute-id="variantAttributeId" @update:filter-attributes="form.filterAttributes = $event" />
 
-        <ProductTagsCard :tag-ids="form.tagIds" @update:tag-ids="form.tagIds = $event" />
+          <ProductTagsCard :available-tags="availableTags" :tag-ids="form.tagIds" @update:tag-ids="form.tagIds = $event" />
+        </div>
       </aside>
     </div>
 
@@ -78,21 +116,47 @@
         <DialogHeader class="pr-8">
           <DialogTitle>Alterações não salvas</DialogTitle>
           <DialogDescription>
-            Você editou o produto <strong class="font-semibold text-foreground">{{ form.name.trim() || 'este produto' }}</strong> e ainda não salvou as últimas alterações. Deseja salvar como rascunho antes de sair?
+            Você editou o produto <strong class="font-semibold text-foreground">{{ form.name.trim() || 'este produto' }}</strong> e ainda não salvou as últimas alterações. {{ isEditMode ? 'Deseja salvar as alterações antes de sair?' : 'Deseja salvar como rascunho antes de sair?' }}
           </DialogDescription>
         </DialogHeader>
 
         <DialogFooter class="flex-col-reverse sm:flex-row sm:flex-wrap sm:justify-end gap-2">
-          <Button type="button" variant="outline" class="rounded-xl border-gold-light/55 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" @click="cancelLeave">
+          <Button type="button" variant="outline" class="rounded-xl border-gold-light/55 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" :disabled="isSaving || isDuplicating" @click="cancelLeave">
             Continuar editando
           </Button>
 
-          <Button type="button" variant="outline" class="rounded-xl border-gold-light/55 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" v-if="canSaveDraft" @click="saveDraftAndLeave">
-            Salvar rascunho e sair
+          <Button type="button" variant="outline" class="rounded-xl border-gold-light/55 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" v-if="isEditMode || canSaveDraft" :disabled="isSaving || isDuplicating" @click="handleSaveAndLeave">
+            {{ isEditMode ? 'Salvar alterações e sair' : 'Salvar rascunho e sair' }}
           </Button>
 
-          <Button type="button" variant="destructive" class="rounded-xl font-semibold shadow-warm-sm cursor-pointer" @click="confirmLeaveWithoutSaving">
+          <Button type="button" variant="destructive" class="rounded-xl font-semibold shadow-warm-sm cursor-pointer" :disabled="isSaving || isDuplicating" @click="confirmLeaveWithoutSaving">
             Sair sem salvar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <!-- Unsaved Changes Duplicate Confirmation Dialog -->
+    <Dialog :open="duplicateDialogOpen" @update:open="handleDuplicateDialogOpenUpdate">
+      <DialogContent class="sm:max-w-xl">
+        <DialogHeader class="pr-8">
+          <DialogTitle>Alterações não salvas antes de duplicar</DialogTitle>
+          <DialogDescription>
+            O produto <strong class="font-semibold text-foreground">{{ form.name.trim() || 'atual' }}</strong> possui alterações ainda não salvas. Deseja salvar antes de duplicar ou duplicar apenas a última versão salva no catálogo?
+          </DialogDescription>
+        </DialogHeader>
+
+        <DialogFooter class="flex-col-reverse sm:flex-row sm:flex-wrap sm:justify-end gap-2">
+          <Button type="button" variant="outline" class="rounded-xl border-gold-light/55 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" @click="cancelDuplicate">
+            Cancelar
+          </Button>
+
+          <Button type="button" variant="outline" class="rounded-xl border-gold-light/55 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" :disabled="isSaving || isDuplicating" @click="duplicateSavedVersion">
+            Duplicar versão salva
+          </Button>
+
+          <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="isSaving || isDuplicating" @click="handleSaveAndDuplicate">
+            Salvar e duplicar
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -102,7 +166,7 @@
 
 <script setup lang="ts">
   import { computed } from 'vue';
-  import { ArrowLeft, Layers, PackageSearch, Tag } from '@lucide/vue';
+  import { AlertCircle, ArrowLeft, Layers, Loader2, PackageSearch, RotateCcw, Tag } from '@lucide/vue';
   import { RouterLink, useRoute } from 'vue-router';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
@@ -119,29 +183,38 @@
   import ProductTagsCard from '@/components/products/editor/ProductTagsCard.vue';
   import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
   import { useProductEditor } from '@/composables/useProductEditor';
-  import { getCoverImageUrl } from '@/data/products';
+  import { getCoverImageUrl } from '@/lib/product-editor';
 
   const route = useRoute();
 
-  const currentProductId = computed<string | null>( () => {
-    if ( route.name === 'product-edit' && typeof route.params.id === 'string' ) {
-      return route.params.id;
+  const parsedRouteId = computed<{ id: number | null; isInvalid: boolean }>( () => {
+    if ( route.name !== 'product-edit' ) {
+      return { id: null, isInvalid: false };
     }
 
-    return null;
+    const rawId = typeof route.params.id === 'string' ? route.params.id.trim() : '';
+    const parsed = Number( rawId );
+    if ( !rawId || !Number.isInteger( parsed ) || parsed <= 0 ) {
+      return { id: null, isInvalid: true };
+    }
+
+    return { id: parsed, isInvalid: false };
   } );
 
-  const { form, isEditMode, notFound, loadedProduct, isSlugManual, isSkuManual, validationErrors, canSaveDraft, isDirty, effectiveStock, effectivePriceRangeCents, normalizedSlug, leaveDialogOpen, setSlugManual, regenerateSlug, setSkuManual, regenerateSimpleSku, syncVariantMatrix, setTrackStock, applyPriceToAllVariants, applyStockToAllVariants, setAllVariantsActive, moveAttributeFromFilterToVariant, saveCurrentStatus, duplicateCurrentForm, cancelLeave, confirmLeaveWithoutSaving, saveDraftAndLeave } = useProductEditor( currentProductId );
+  const currentProductId = computed<number | null>( () => parsedRouteId.value.id );
+  const isInvalidProductId = computed<boolean>( () => parsedRouteId.value.isInvalid );
+
+  const { availableCategories, availableTags, availableAttributes, form, isEditMode, isLoading, isSaving, isDuplicating, loadError, notFound, loadedProduct, isSlugManual, slugAvailability, validationErrors, canSaveDraft, isDirty, effectiveStock, effectivePriceRangeCents, normalizedSlug, leaveDialogOpen, duplicateDialogOpen, reload, setSlugManual, regenerateSlug, syncVariantMatrix, setTrackStock, applyPriceToAllVariants, applyStockToAllVariants, setAllVariantsActive, moveAttributeFromFilterToVariant, saveCurrentStatus, requestDuplicate, cancelDuplicate, duplicateSavedVersion, saveAndDuplicate, cancelLeave, confirmLeaveWithoutSaving, saveAndLeave } = useProductEditor( currentProductId, isInvalidProductId );
 
   const coverImageUrl = computed<string>( () => {
     return getCoverImageUrl( { images: form.images } );
   } );
 
-  const variantAttributeIds = computed<string[]>( () => {
-    return form.hasVariants ? form.variantAttributes.map( ( attr ) => attr.attributeId ) : [];
+  const variantAttributeId = computed<number | null>( () => {
+    return form.hasVariants && form.variantAttribute ? form.variantAttribute.attributeId : null;
   } );
 
-  const filterAttributeIds = computed<string[]>( () => {
+  const filterAttributeIds = computed<number[]>( () => {
     return form.filterAttributes.map( ( attr ) => attr.attributeId );
   } );
 
@@ -159,7 +232,7 @@
     }
 
     if ( !isEditMode.value ) {
-      return 'Novo produto iniciado em Rascunho. Preencha identidade, galeria, preços, categorias e variações.';
+      return 'Novo produto iniciado em Rascunho. Preencha identidade, preços, categorias e variações.';
     }
 
     return undefined;
@@ -187,9 +260,29 @@
     }
   };
 
+  const handleSaveAndDuplicate = async () => {
+    const result = await saveAndDuplicate();
+    if ( result.firstInvalidSectionId ) {
+      scrollToSection( result.firstInvalidSectionId );
+    }
+  };
+
+  const handleSaveAndLeave = async () => {
+    const result = await saveAndLeave();
+    if ( result.firstInvalidSectionId ) {
+      scrollToSection( result.firstInvalidSectionId );
+    }
+  };
+
   const handleLeaveDialogOpenUpdate = ( open: boolean ) => {
-    if ( !open ) {
+    if ( !open && !isSaving.value && !isDuplicating.value ) {
       cancelLeave();
+    }
+  };
+
+  const handleDuplicateDialogOpenUpdate = ( open: boolean ) => {
+    if ( !open ) {
+      cancelDuplicate();
     }
   };
 </script>

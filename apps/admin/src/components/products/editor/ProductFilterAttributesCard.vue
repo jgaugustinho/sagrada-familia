@@ -17,7 +17,7 @@
     </CardHeader>
 
     <CardContent class="p-5 space-y-4">
-      <!-- Add / Create Filter Attribute Autocomplete (Portal Popover) -->
+      <!-- Add Filter Attribute Autocomplete (Portal Popover) -->
       <Popover :open="isAttrDropdownOpen" @update:open="isAttrDropdownOpen = $event">
         <PopoverAnchor :as-child="true">
           <div ref="attrAnchorRef">
@@ -26,7 +26,7 @@
                 <SlidersHorizontal class="size-3.5" aria-hidden="true" />
               </InputGroupAddon>
 
-              <InputGroupInput type="text" aria-label="Adicionar ou criar atributo de filtro" placeholder="Adicionar ou criar atributo (ex.: Material)..." class="text-xs sm:text-sm" :model-value="attrQuery" @update:model-value="handleAttrQueryInput" @focus="openAttributeDropdown" @click="openAttributeDropdown" @keydown.enter.prevent="handleAttrEnter" @keydown.escape="isAttrDropdownOpen = false" />
+              <InputGroupInput type="text" aria-label="Adicionar atributo de filtro" placeholder="Buscar atributo (ex.: Material, Altura)..." class="text-xs sm:text-sm" :model-value="attrQuery" @update:model-value="handleAttrQueryInput" @focus="openAttributeDropdown" @click="openAttributeDropdown" @keydown.enter.prevent="handleAttrEnter" @keydown.escape="isAttrDropdownOpen = false" />
 
               <InputGroupAddon align="inline-end" v-if="attrQuery.trim().length > 0">
                 <InputGroupButton aria-label="Limpar busca de atributo" @click="attrQuery = ''">
@@ -38,85 +38,126 @@
         </PopoverAnchor>
 
         <PopoverContent position-strategy="fixed" align="start" class="!w-[var(--reka-popover-trigger-width)] max-h-60 overflow-y-auto p-1.5 space-y-1" :disable-animation="true" :side-offset="6" :collision-padding="16" @open-auto-focus.prevent @close-auto-focus.prevent @interact-outside="handleAttrInteractOutside">
-          <button type="button" class="w-full flex items-center gap-2 rounded-lg bg-primary/10 px-2.5 py-2 text-left text-xs font-semibold text-gold-dark hover:bg-primary/20 transition-colors cursor-pointer" v-if="canCreateInlineAttribute" @click="handleCreateInlineAttribute">
-            <Plus class="size-3.5 shrink-0" aria-hidden="true" />
-            <span class="truncate">Criar atributo "{{ attrQuery.trim() }}"</span>
-          </button>
-
           <button type="button" class="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors" v-for="attr in filteredCatalogAttributes" :key="attr.id" :disabled="isUsedInVariants( attr.id )" :class="isUsedInVariants( attr.id ) ? 'opacity-55 cursor-not-allowed text-muted-foreground' : isAssignedFilter( attr.id ) ? 'bg-surface/65 font-semibold text-gold-dark cursor-pointer' : 'text-foreground hover:bg-surface/80 cursor-pointer'" @click="toggleAttributeAssignment( attr.id )">
             <span class="truncate">{{ attr.name }}</span>
 
-            <Badge variant="outline" class="rounded-full px-1.5 py-0 text-[9px] font-semibold" v-if="isUsedInVariants( attr.id )">
-              Em variações
-            </Badge>
+            <span class="flex items-center gap-1.5 shrink-0">
+              <Badge variant="outline" class="rounded-full px-1.5 py-0 text-[9px] font-semibold" :class="ATTRIBUTE_TYPE_META[ attr.type ].badgeClass">
+                {{ ATTRIBUTE_TYPE_META[ attr.type ].label }}
+              </Badge>
 
-            <Check class="size-3.5 text-gold-dark shrink-0" aria-hidden="true" v-else-if="isAssignedFilter( attr.id )" />
-            <Plus class="size-3.5 text-muted-foreground shrink-0" aria-hidden="true" v-else />
+              <Badge variant="outline" class="rounded-full px-1.5 py-0 text-[9px] font-semibold" v-if="isUsedInVariants( attr.id )">
+                Em variações
+              </Badge>
+
+              <Check class="size-3.5 text-gold-dark shrink-0" aria-hidden="true" v-else-if="isAssignedFilter( attr.id )" />
+              <Plus class="size-3.5 text-muted-foreground shrink-0" aria-hidden="true" v-else />
+            </span>
           </button>
 
-          <p class="px-2.5 py-2 text-xs text-muted-foreground text-center" v-if="!canCreateInlineAttribute && filteredCatalogAttributes.length === 0">
-            Nenhum atributo encontrado.
-          </p>
+          <div class="px-2.5 py-2 text-center space-y-1.5" v-if="filteredCatalogAttributes.length === 0">
+            <p class="text-xs text-muted-foreground">
+              Nenhum atributo encontrado.
+            </p>
+
+            <RouterLink class="inline-flex items-center gap-1 text-xs font-semibold text-gold-dark hover:text-primary transition-colors" :to="{ name: 'attributes' }">
+              <span>Gerenciar atributos</span>
+              <ExternalLink class="size-3" aria-hidden="true" />
+            </RouterLink>
+          </div>
         </PopoverContent>
       </Popover>
 
-      <!-- Assigned Filter Attributes & Values -->
+      <!-- Assigned Filter Attributes & Type-Aware Value Inputs -->
       <div class="space-y-3" v-if="assignedEntries.length > 0">
         <div class="rounded-xl border border-gold-light/35 bg-background/85 p-3.5 space-y-2.5" v-for="entry in assignedEntries" :key="entry.attribute.id">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold uppercase tracking-[0.12em] text-gold-dark">
-              {{ entry.attribute.name }}
-            </span>
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-xs font-semibold uppercase tracking-[0.12em] text-gold-dark truncate">
+                {{ entry.attribute.name }}
+              </span>
 
-            <button type="button" class="inline-flex items-center justify-center size-6 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer" :aria-label="`Remover atributo ${ entry.attribute.name }`" @click="removeAttributeAssignment( entry.attribute.id )">
+              <Badge variant="outline" class="rounded-full px-1.5 py-0 text-[9px] font-semibold shrink-0" :class="ATTRIBUTE_TYPE_META[ entry.attribute.type ].badgeClass">
+                {{ ATTRIBUTE_TYPE_META[ entry.attribute.type ].label }}
+              </Badge>
+            </div>
+
+            <button type="button" class="inline-flex items-center justify-center size-6 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer shrink-0" :aria-label="`Remover atributo ${ entry.attribute.name }`" @click="removeAttributeAssignment( entry.attribute.id )">
               <Trash2 class="size-3.5" aria-hidden="true" />
             </button>
           </div>
 
-          <!-- Selected Values Pills -->
-          <div class="flex flex-wrap gap-1.5" v-if="entry.selectedValues.length > 0">
-            <span class="inline-flex items-center gap-1.5 rounded-full border border-gold-light/60 bg-surface/75 px-2.5 py-0.5 text-xs font-medium text-foreground" v-for="val in entry.selectedValues" :key="val.id">
-              <span class="size-2.5 rounded-full border border-black/15 shrink-0" aria-hidden="true" v-if="val.swatchHex" :style="{ backgroundColor: val.swatchHex }" />
-              <span>{{ val.label }}</span>
+          <!-- Type: options -->
+          <template v-if="entry.attribute.type === 'options'">
+            <div class="flex flex-wrap gap-1.5" v-if="entry.assignment.textValues.length > 0">
+              <span class="inline-flex items-center gap-1.5 rounded-full border border-gold-light/60 bg-surface/75 px-2.5 py-0.5 text-xs font-medium text-foreground" v-for="val in entry.assignment.textValues" :key="val">
+                <span>{{ val }}</span>
 
-              <button type="button" class="text-muted-foreground hover:text-destructive transition-colors cursor-pointer" :aria-label="`Remover valor ${ val.label }`" @click="removeValueFromAttribute( entry.attribute.id, val.id )">
-                <X class="size-3" aria-hidden="true" />
+                <button type="button" class="text-muted-foreground hover:text-destructive transition-colors cursor-pointer" :aria-label="`Remover valor ${ val }`" @click="removeOptionValue( entry.attribute.id, val )">
+                  <X class="size-3" aria-hidden="true" />
+                </button>
+              </span>
+            </div>
+
+            <Popover :open="openValueAttributeId === entry.attribute.id" @update:open="handleValuePopoverOpenChange( entry.attribute.id, $event )">
+              <PopoverAnchor :as-child="true">
+                <div :ref="( el ) => setValueAnchorRef( entry.attribute.id, el )">
+                  <Input type="text" placeholder="Buscar opção..." class="h-8 rounded-lg border-gold-light/45 bg-card text-xs" :aria-label="`Adicionar opção para ${ entry.attribute.name }`" :model-value="valueQueries[ entry.attribute.id ] ?? ''" @update:model-value="handleValueQueryInput( entry.attribute.id, $event )" @focus="openValueDropdown( entry.attribute.id )" @click="openValueDropdown( entry.attribute.id )" @keydown.enter.prevent="handleOptionEnter( entry.attribute )" @keydown.escape="openValueAttributeId = null" />
+                </div>
+              </PopoverAnchor>
+
+              <PopoverContent position-strategy="fixed" align="start" class="!w-[var(--reka-popover-trigger-width)] max-h-48 overflow-y-auto p-1.5 space-y-0.5" :disable-animation="true" :side-offset="6" :collision-padding="16" @open-auto-focus.prevent @close-auto-focus.prevent @interact-outside="handleValueInteractOutside( entry.attribute.id, $event )">
+                <button type="button" class="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-surface/80 transition-colors cursor-pointer" v-for="val in getFilteredOptions( entry.attribute, entry.assignment.textValues )" :key="val" @click="addOptionValue( entry.attribute.id, val )">
+                  <span class="truncate">{{ val }}</span>
+                  <Plus class="size-3 text-muted-foreground shrink-0" aria-hidden="true" />
+                </button>
+
+                <p class="px-2 py-1.5 text-[11px] text-muted-foreground text-center" v-if="getFilteredOptions( entry.attribute, entry.assignment.textValues ).length === 0">
+                  {{ ( valueQueries[ entry.attribute.id ] ?? '' ).trim() ? 'Nenhuma opção disponível corresponde à busca.' : 'Todas as opções já foram selecionadas.' }}
+                </p>
+              </PopoverContent>
+            </Popover>
+          </template>
+
+          <!-- Type: free_text -->
+          <template v-else-if="entry.attribute.type === 'free_text'">
+            <Input type="text" placeholder="Digite o valor..." class="h-8 rounded-lg border-gold-light/45 bg-card text-xs" :aria-label="`Valor para ${ entry.attribute.name }`" :model-value="entry.assignment.textValue" @update:model-value="updateTextValue( entry.attribute.id, $event )" />
+          </template>
+
+          <!-- Type: numeric -->
+          <template v-else-if="entry.attribute.type === 'numeric'">
+            <InputGroup class="h-8">
+              <InputGroupInput type="number" step="any" inputmode="decimal" placeholder="Informe o valor numérico" class="tabular-nums text-xs" :aria-label="`Valor numérico para ${ entry.attribute.name }`" :model-value="entry.assignment.numericValue === null ? '' : String( entry.assignment.numericValue )" @update:model-value="updateNumericValue( entry.attribute.id, $event )" />
+
+              <InputGroupAddon align="inline-end" v-if="entry.attribute.unit || entry.assignment.numericValue !== null">
+                <InputGroupText class="text-[11px]" v-if="entry.attribute.unit">
+                  {{ entry.attribute.unit }}
+                </InputGroupText>
+
+                <InputGroupButton v-if="entry.assignment.numericValue !== null" :aria-label="`Limpar valor de ${ entry.attribute.name }`" @click="clearNumericValue( entry.attribute.id )">
+                  <X class="size-3" aria-hidden="true" />
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+          </template>
+
+          <!-- Type: boolean -->
+          <template v-else>
+            <div class="flex items-center gap-1.5">
+              <button type="button" class="flex-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer" :aria-pressed="entry.assignment.booleanValue === true" :class="entry.assignment.booleanValue === true ? 'border-primary bg-surface text-gold-dark shadow-warm-sm' : 'border-gold-light/45 bg-card text-muted-foreground hover:text-foreground'" @click="updateBooleanValue( entry.attribute.id, entry.assignment.booleanValue === true ? null : true )">
+                {{ entry.attribute.values[ 0 ] ?? 'Sim' }}
               </button>
-            </span>
-          </div>
 
-          <!-- Value Autocomplete + Inline Creator (Portal Popover) -->
-          <Popover :open="openValueAttributeId === entry.attribute.id" @update:open="handleValuePopoverOpenChange( entry.attribute.id, $event )">
-            <PopoverAnchor :as-child="true">
-              <div :ref="( el ) => setValueAnchorRef( entry.attribute.id, el )">
-                <Input type="text" placeholder="Buscar ou criar valor..." class="h-8 rounded-lg border-gold-light/45 bg-card text-xs" :aria-label="`Adicionar valor para ${ entry.attribute.name }`" :model-value="valueQueries[ entry.attribute.id ] ?? ''" @update:model-value="handleValueQueryInput( entry.attribute.id, $event )" @focus="openValueDropdown( entry.attribute.id )" @click="openValueDropdown( entry.attribute.id )" @keydown.enter.prevent="handleValueEnter( entry.attribute )" @keydown.escape="openValueAttributeId = null" />
-              </div>
-            </PopoverAnchor>
-
-            <PopoverContent position-strategy="fixed" align="start" class="!w-[var(--reka-popover-trigger-width)] max-h-48 overflow-y-auto p-1.5 space-y-0.5" :disable-animation="true" :side-offset="6" :collision-padding="16" @open-auto-focus.prevent @close-auto-focus.prevent @interact-outside="handleValueInteractOutside( entry.attribute.id, $event )">
-              <button type="button" class="w-full flex items-center gap-2 rounded-lg bg-primary/10 px-2.5 py-1.5 text-left text-xs font-semibold text-gold-dark hover:bg-primary/20 transition-colors cursor-pointer" v-if="canCreateInlineValue( entry.attribute )" @click="handleCreateInlineValue( entry.attribute.id )">
-                <Plus class="size-3 shrink-0" aria-hidden="true" />
-                <span class="truncate">Criar valor "{{ ( valueQueries[ entry.attribute.id ] ?? '' ).trim() }}"</span>
+              <button type="button" class="flex-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer" :aria-pressed="entry.assignment.booleanValue === false" :class="entry.assignment.booleanValue === false ? 'border-primary bg-surface text-gold-dark shadow-warm-sm' : 'border-gold-light/45 bg-card text-muted-foreground hover:text-foreground'" @click="updateBooleanValue( entry.attribute.id, entry.assignment.booleanValue === false ? null : false )">
+                {{ entry.attribute.values[ 1 ] ?? 'Não' }}
               </button>
-
-              <button type="button" class="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-surface/80 transition-colors cursor-pointer" v-for="val in filterAvailableAttributeValues( entry.attribute, entry.assignment.valueIds, valueQueries[ entry.attribute.id ] ?? '' )" :key="val.id" @click="addValueToAttribute( entry.attribute.id, val.id )">
-                <span class="flex items-center gap-2 min-w-0">
-                  <span class="size-2.5 rounded-full border border-black/15 shrink-0" aria-hidden="true" v-if="val.swatchHex" :style="{ backgroundColor: val.swatchHex }" />
-                  <span class="truncate">{{ val.label }}</span>
-                </span>
-                <Plus class="size-3 text-muted-foreground shrink-0" aria-hidden="true" />
-              </button>
-
-              <p class="px-2 py-1.5 text-[11px] text-muted-foreground text-center" v-if="!canCreateInlineValue( entry.attribute ) && filterAvailableAttributeValues( entry.attribute, entry.assignment.valueIds, valueQueries[ entry.attribute.id ] ?? '' ).length === 0">
-                Todos os valores já foram selecionados.
-              </p>
-            </PopoverContent>
-          </Popover>
+            </div>
+          </template>
         </div>
       </div>
 
       <p class="text-xs text-muted-foreground leading-relaxed" v-else>
-        Opcional. Adicione especificações como Material, Aroma ou Kit para enriquecer os filtros da loja.
+        Opcional. Adicione especificações como Material, Altura ou Aroma para enriquecer os filtros da loja.
       </p>
     </CardContent>
   </Card>
@@ -124,35 +165,35 @@
 
 <script setup lang="ts">
   import { computed, reactive, ref } from 'vue';
-  import { Check, Plus, SlidersHorizontal, Trash2, X } from '@lucide/vue';
+  import { Check, ExternalLink, Plus, SlidersHorizontal, Trash2, X } from '@lucide/vue';
+  import { RouterLink } from 'vue-router';
+  import { normalizeBasicSearchText, type AttributeDto } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Card, CardContent, CardHeader, CardTitle } from '@sagrada-familia/ui/card';
   import { Input } from '@sagrada-familia/ui/input';
-  import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
+  import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
   import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
-  import { useCatalogStore } from '@/composables/useCatalogStore';
-  import { filterAvailableAttributeValues, filterCatalogAttributes, findExactAttributeValue, findExactCatalogAttribute, resolveAssignedAttributes, type CatalogAttribute } from '@/data/catalog-taxonomy';
-  import type { ProductAttributeAssignment } from '@/data/products';
+  import { ATTRIBUTE_TYPE_META } from '@/lib/attribute-types';
+  import { createEmptyAttributeAssignment, findExactCatalogItem, type ProductEditorAttributeAssignment } from '@/lib/product-editor';
 
   const props = defineProps<{
-    filterAttributes: ProductAttributeAssignment[];
-    variantAttributeIds: string[];
+    availableAttributes: AttributeDto[];
+    filterAttributes: ProductEditorAttributeAssignment[];
+    variantAttributeId: number | null;
   }>();
 
   const emit = defineEmits<{
-    'update:filterAttributes': [ assignments: ProductAttributeAssignment[] ];
+    'update:filterAttributes': [ assignments: ProductEditorAttributeAssignment[] ];
   }>();
 
-  const { attributes, getAttributeById, createAttribute, addAttributeValue } = useCatalogStore();
-
   const attrAnchorRef = ref<HTMLElement | null>( null );
-  const valueAnchorRefs = new Map<string, HTMLElement>();
+  const valueAnchorRefs = new Map<number, HTMLElement>();
   const attrQuery = ref<string>( '' );
   const isAttrDropdownOpen = ref<boolean>( false );
-  const openValueAttributeId = ref<string | null>( null );
-  const valueQueries = reactive<Record<string, string>>( {} );
+  const openValueAttributeId = ref<number | null>( null );
+  const valueQueries = reactive<Record<number, string>>( {} );
 
-  const setValueAnchorRef = ( attributeId: string, el: unknown ) => {
+  const setValueAnchorRef = ( attributeId: number, el: unknown ) => {
     if ( el instanceof HTMLElement ) {
       valueAnchorRefs.set( attributeId, el );
     } else {
@@ -160,28 +201,37 @@
     }
   };
 
-  const isAssignedFilter = ( attributeId: string ): boolean => {
+  const attributeById = computed<Map<number, AttributeDto>>( () => {
+    return new Map( props.availableAttributes.map( ( attr ) => [ attr.id, attr ] ) );
+  } );
+
+  const isAssignedFilter = ( attributeId: number ): boolean => {
     return props.filterAttributes.some( ( item ) => item.attributeId === attributeId );
   };
 
-  const isUsedInVariants = ( attributeId: string ): boolean => {
-    return props.variantAttributeIds.includes( attributeId );
+  const isUsedInVariants = ( attributeId: number ): boolean => {
+    return props.variantAttributeId === attributeId;
   };
 
-  const filteredCatalogAttributes = computed<CatalogAttribute[]>( () => {
-    return filterCatalogAttributes( attributes.value, attrQuery.value );
+  const filteredCatalogAttributes = computed<AttributeDto[]>( () => {
+    const needle = normalizeBasicSearchText( attrQuery.value );
+    return props.availableAttributes.filter( ( attr ) => !needle || normalizeBasicSearchText( attr.name ).includes( needle ) );
   } );
 
-  const exactExistingAttr = computed<CatalogAttribute | undefined>( () => {
-    return findExactCatalogAttribute( attributes.value, attrQuery.value );
-  } );
-
-  const canCreateInlineAttribute = computed<boolean>( () => {
-    return attrQuery.value.trim().length > 0 && !exactExistingAttr.value;
+  const exactExistingAttr = computed<AttributeDto | undefined>( () => {
+    return findExactCatalogItem( props.availableAttributes, attrQuery.value );
   } );
 
   const assignedEntries = computed( () => {
-    return resolveAssignedAttributes( props.filterAttributes, getAttributeById );
+    return props.filterAttributes
+      .map( ( assignment ) => {
+        const attribute = attributeById.value.get( assignment.attributeId );
+        if ( !attribute ) {
+          return null;
+        }
+        return { assignment, attribute };
+      } )
+      .filter( ( item ): item is { assignment: ProductEditorAttributeAssignment; attribute: AttributeDto } => item !== null );
   } );
 
   const openAttributeDropdown = () => {
@@ -194,17 +244,17 @@
     openAttributeDropdown();
   };
 
-  const openValueDropdown = ( attributeId: string ) => {
+  const openValueDropdown = ( attributeId: number ) => {
     isAttrDropdownOpen.value = false;
     openValueAttributeId.value = attributeId;
   };
 
-  const handleValueQueryInput = ( attributeId: string, value: string ) => {
+  const handleValueQueryInput = ( attributeId: number, value: string ) => {
     valueQueries[ attributeId ] = value;
     openValueDropdown( attributeId );
   };
 
-  const handleValuePopoverOpenChange = ( attributeId: string, nextOpen: boolean ) => {
+  const handleValuePopoverOpenChange = ( attributeId: number, nextOpen: boolean ) => {
     if ( nextOpen ) {
       openValueDropdown( attributeId );
     } else if ( openValueAttributeId.value === attributeId ) {
@@ -212,25 +262,32 @@
     }
   };
 
-  const addAttributeAssignment = ( attributeId: string ) => {
+  const addAttributeAssignment = ( attributeId: number ) => {
     if ( isUsedInVariants( attributeId ) ) {
       return;
     }
 
+    const attr = attributeById.value.get( attributeId );
+    if ( !attr ) {
+      return;
+    }
+
     if ( !isAssignedFilter( attributeId ) ) {
-      emit( 'update:filterAttributes', [ ...props.filterAttributes, { attributeId, valueIds: [] } ] );
+      emit( 'update:filterAttributes', [ ...props.filterAttributes, createEmptyAttributeAssignment( attr ) ] );
     }
 
     attrQuery.value = '';
     isAttrDropdownOpen.value = false;
-    openValueAttributeId.value = attributeId;
+    if ( attr.type === 'options' ) {
+      openValueAttributeId.value = attributeId;
+    }
   };
 
-  const removeAttributeAssignment = ( attributeId: string ) => {
+  const removeAttributeAssignment = ( attributeId: number ) => {
     emit( 'update:filterAttributes', props.filterAttributes.filter( ( item ) => item.attributeId !== attributeId ) );
   };
 
-  const toggleAttributeAssignment = ( attributeId: string ) => {
+  const toggleAttributeAssignment = ( attributeId: number ) => {
     if ( isUsedInVariants( attributeId ) ) {
       return;
     }
@@ -244,84 +301,88 @@
     addAttributeAssignment( attributeId );
   };
 
-  const handleCreateInlineAttribute = () => {
-    const trimmed = attrQuery.value.trim();
-    if ( !trimmed ) {
-      return;
-    }
-
-    const created = createAttribute( trimmed );
-    addAttributeAssignment( created.id );
-  };
-
   const handleAttrEnter = () => {
-    if ( canCreateInlineAttribute.value ) {
-      handleCreateInlineAttribute();
-      return;
-    }
-
     if ( exactExistingAttr.value && !isUsedInVariants( exactExistingAttr.value.id ) ) {
       addAttributeAssignment( exactExistingAttr.value.id );
     }
   };
 
-  const canCreateInlineValue = ( attribute: CatalogAttribute ): boolean => {
-    const raw = ( valueQueries[ attribute.id ] ?? '' ).trim();
-    return raw.length > 0 && !findExactAttributeValue( attribute, raw );
-  };
-
-  const addValueToAttribute = ( attributeId: string, valueId: string ) => {
-    emit(
-      'update:filterAttributes',
-      props.filterAttributes.map( ( item ) => {
-        if ( item.attributeId !== attributeId || item.valueIds.includes( valueId ) ) {
-          return item;
-        }
-
-        return {
-          ...item,
-          valueIds: [ ...item.valueIds, valueId ]
-        };
-      } )
-    );
-
-    valueQueries[ attributeId ] = '';
-    openValueAttributeId.value = null;
-  };
-
-  const removeValueFromAttribute = ( attributeId: string, valueId: string ) => {
+  const patchAssignment = ( attributeId: number, patch: Partial<ProductEditorAttributeAssignment> ) => {
     emit(
       'update:filterAttributes',
       props.filterAttributes.map( ( item ) => (
-        item.attributeId === attributeId
-          ? { ...item, valueIds: item.valueIds.filter( ( id ) => id !== valueId ) }
-          : item
+        item.attributeId === attributeId ? { ...item, ...patch } : item
       ) )
     );
   };
 
-  const handleCreateInlineValue = ( attributeId: string ) => {
-    const raw = ( valueQueries[ attributeId ] ?? '' ).trim();
+  const getFilteredOptions = ( attribute: AttributeDto, selectedValues: string[] ): string[] => {
+    const selectedSet = new Set( selectedValues );
+    const needle = normalizeBasicSearchText( valueQueries[ attribute.id ] ?? '' );
+
+    return attribute.values.filter( ( val ) => {
+      if ( selectedSet.has( val ) ) {
+        return false;
+      }
+      return !needle || normalizeBasicSearchText( val ).includes( needle );
+    } );
+  };
+
+  const addOptionValue = ( attributeId: number, value: string ) => {
+    const current = props.filterAttributes.find( ( item ) => item.attributeId === attributeId );
+    if ( !current || current.textValues.includes( value ) ) {
+      return;
+    }
+
+    patchAssignment( attributeId, { textValues: [ ...current.textValues, value ] } );
+    valueQueries[ attributeId ] = '';
+    openValueAttributeId.value = null;
+  };
+
+  const removeOptionValue = ( attributeId: number, value: string ) => {
+    const current = props.filterAttributes.find( ( item ) => item.attributeId === attributeId );
+    if ( !current ) {
+      return;
+    }
+
+    patchAssignment( attributeId, { textValues: current.textValues.filter( ( item ) => item !== value ) } );
+  };
+
+  const handleOptionEnter = ( attribute: AttributeDto ) => {
+    const raw = ( valueQueries[ attribute.id ] ?? '' ).trim();
     if ( !raw ) {
       return;
     }
 
-    const createdValue = addAttributeValue( attributeId, raw );
-    if ( createdValue ) {
-      addValueToAttribute( attributeId, createdValue.id );
+    const normalized = normalizeBasicSearchText( raw );
+    const exact = attribute.values.find( ( val ) => normalizeBasicSearchText( val ) === normalized );
+    if ( exact ) {
+      addOptionValue( attribute.id, exact );
     }
   };
 
-  const handleValueEnter = ( attribute: CatalogAttribute ) => {
-    if ( canCreateInlineValue( attribute ) ) {
-      handleCreateInlineValue( attribute.id );
+  const updateTextValue = ( attributeId: number, value: string ) => {
+    patchAssignment( attributeId, { textValue: value } );
+  };
+
+  const updateNumericValue = ( attributeId: number, raw: string ) => {
+    if ( raw.trim().length === 0 ) {
+      patchAssignment( attributeId, { numericValue: null } );
       return;
     }
 
-    const existing = findExactAttributeValue( attribute, valueQueries[ attribute.id ] ?? '' );
-    if ( existing ) {
-      addValueToAttribute( attribute.id, existing.id );
+    const parsed = Number( raw );
+    if ( Number.isFinite( parsed ) ) {
+      patchAssignment( attributeId, { numericValue: parsed } );
     }
+  };
+
+  const clearNumericValue = ( attributeId: number ) => {
+    patchAssignment( attributeId, { numericValue: null } );
+  };
+
+  const updateBooleanValue = ( attributeId: number, value: boolean | null ) => {
+    patchAssignment( attributeId, { booleanValue: value } );
   };
 
   const handleAttrInteractOutside = ( event: Event ) => {
@@ -331,7 +392,7 @@
     }
   };
 
-  const handleValueInteractOutside = ( attributeId: string, event: Event ) => {
+  const handleValueInteractOutside = ( attributeId: number, event: Event ) => {
     const target = event.target as Node | null;
     if ( target && valueAnchorRefs.get( attributeId )?.contains( target ) ) {
       event.preventDefault();

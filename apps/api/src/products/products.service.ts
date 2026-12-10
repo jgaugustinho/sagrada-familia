@@ -1,12 +1,49 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and } from '@prisma/orm-postgres/orm-client';
-import { calculateNextPriceCents, calculateNextPromotionPricing, calculateNextStock, PRODUCT_MAX_PRICE_CENTS, PRODUCT_NAME_MAX_LENGTH, PRODUCT_SKU_MAX_LENGTH, type BulkDeleteProductsRequest, type BulkProductsMutationResultDto, type BulkUpdateProductCategoryRequest, type BulkUpdateProductPriceRequest, type BulkUpdateProductPromotionRequest, type BulkUpdateProductStatusRequest, type BulkUpdateProductStockRequest, type ProductBulkSelection, type ProductListItemDto, type ProductListResponseDto, type ProductListStatusCountsDto, type ProductStatus, type QuickUpdateProductRequest } from '@sagrada-familia/contracts';
+import { calculateNextPriceCents, calculateNextPromotionPricing, calculateNextStock, formatSimpleProductSku, formatVariantProductSku, normalizeBasicSearchText, PRODUCT_MAX_PRICE_CENTS, PRODUCT_NAME_MAX_LENGTH, type BulkDeleteProductsRequest, type BulkProductsMutationResultDto, type BulkUpdateProductCategoryRequest, type BulkUpdateProductPriceRequest, type BulkUpdateProductPromotionRequest, type BulkUpdateProductStatusRequest, type BulkUpdateProductStockRequest, type CreateProductRequest, type ProductAvailabilityResponseDto, type ProductBulkSelection, type ProductCategoryAssignmentDto, type ProductDetailDto, type ProductListItemDto, type ProductListResponseDto, type ProductListStatusCountsDto, type ProductStatus, type QuickUpdateProductRequest, type SaveProductRequest, type UpdateProductRequest } from '@sagrada-familia/contracts';
 import { isUniqueViolation } from '../prisma/pg-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { computeEffectiveProductStock, computeKpiStats, filterProductRecords, resolveLowestVariantPricing, sortProductRecords, toProductListItemDto, type LoadedProductListRecord, type LoadedVariantAttributeRow } from './products.helpers.js';
-import type { ProductListQueryInput } from './products.schemas.js';
+import { buildUniqueProductSlug, computeEffectiveProductStock, computeKpiStats, filterProductRecords, resolveLowestVariantPricing, sortProductRecords, toProductDetailDto, toProductListItemDto, type LoadedProductListRecord, type LoadedVariantAttributeRow } from './products.helpers.js';
+import type { CheckAvailabilityQueryInput, ProductListQueryInput } from './products.schemas.js';
 
 type PrismaOrm = PrismaService[ 'db' ][ 'orm' ];
+
+interface NormalizedAttributeValueRecord {
+  attributeId: number;
+  textValue: string | null;
+  textValues: string[];
+  numericValue: number | null;
+  booleanValue: boolean | null;
+}
+
+interface NormalizedVariantRecord {
+  id?: number;
+  name: string | null;
+  priceCents: number;
+  compareAtPriceCents: number | null;
+  stock: number | null;
+  isActive: boolean;
+  attributeId: number;
+  optionValue: string;
+}
+
+interface NormalizedProductSaveContext {
+  name: string;
+  slug: string;
+  status: ProductStatus;
+  shortDescription: string;
+  longDescriptionHtml: string;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  priceCents: number;
+  compareAtPriceCents: number | null;
+  stock: number | null;
+  hasVariants: boolean;
+  categories: ProductCategoryAssignmentDto[];
+  tagIds: number[];
+  attributeValues: NormalizedAttributeValueRecord[];
+  variants: NormalizedVariantRecord[];
+}
 
 function buildCopyName( sourceName: string ): string {
   const trimmed = sourceName.trim() || 'Produto sem nome';
@@ -35,22 +72,9 @@ function buildUniqueSlug( baseSlug: string, usedSlugs: ReadonlySet<string> ): st
   return candidate;
 }
 
-function buildUniqueCopySku( baseSku: string, usedSkus: Set<string> ): string {
-  const cleanBase = baseSku.trim() || 'PRD';
-  const makeCandidate = ( suffix: string ) => {
-    const maxBase = Math.max( 1, PRODUCT_SKU_MAX_LENGTH - suffix.length );
-    return `${ cleanBase.slice( 0, maxBase ) }${ suffix }`;
-  };
-
-  let candidate = makeCandidate( '-COPY' );
-  let counter = 2;
-  while ( usedSkus.has( candidate.toUpperCase() ) ) {
-    candidate = makeCandidate( `-COPY-${ counter }` );
-    counter += 1;
-  }
-
-  usedSkus.add( candidate.toUpperCase() );
-  return candidate;
+function extractTrailingVariantSeq( sku: string ): number {
+  const match = sku.trim().match( /-(\d{1,6})$/ );
+  return match ? Number( match[ 1 ] ) : 0;
 }
 
 @Injectable()
@@ -101,7 +125,72 @@ export class ProductsService {
     };
   }
 
-  async quickUpdateProduct( id: number, input: QuickUpdateProductRequest ): Promise<ProductListItemDto> {
+  async checkAvailability( query: CheckAvailabilityQueryInput ): Promise<ProductAvailabilityResponseDto> {
+    const needsSlugCheck = query.slug !== undefined && query.slug.length > 0;
+    if ( !needsSlugCheck ) {
+      return {};
+    }
+
+    const excludeId = query.excludeProductId;
+    const normalizedSlug = query.slug!.trim().toLowerCase();
+
+    const existing = await this.prisma.db.orm.public.Product
+      .where( ( p ) => and(
+        p.slug.eq( normalizedSlug ),
+        ...( excludeId !== undefined ? [ p.id.neq( excludeId ) ] : [] )
+      ) )
+      .select( 'slug' )
+      .first();
+
+    return {
+      slugAvailable: existing === null
+    };
+  }
+
+  async findOne( id: number ): Promise<ProductDetailDto> {
+    return this.loadProductDetailOrThrow( this.prisma.db.orm, id );
+  }
+
+  async createProduct( input: CreateProductRequest ): Promise<ProductDetailDto> {
+    try {
+      return await this.prisma.db.transaction( async ( tx ) => {
+        const ctx = await this.validateAndNormalizeSaveContext( tx.orm, input );
+
+        const created = await tx.orm.public.Product.create( {
+          name: ctx.name,
+          slug: ctx.slug,
+          status: ctx.status,
+          sku: null,
+          shortDescription: ctx.shortDescription,
+          longDescriptionHtml: ctx.longDescriptionHtml,
+          seoTitle: ctx.seoTitle,
+          seoDescription: ctx.seoDescription,
+          priceCents: ctx.priceCents,
+          compareAtPriceCents: ctx.compareAtPriceCents,
+          stock: ctx.stock,
+          hasVariants: ctx.hasVariants,
+          lastVariantSeq: 0
+        } );
+
+        if ( !ctx.hasVariants ) {
+          await tx.orm.public.Product
+            .where( { id: created.id } )
+            .update( { sku: formatSimpleProductSku( created.id ) } );
+        }
+
+        await this.syncProductRelations( tx.orm, created.id, ctx, 0 );
+
+        return this.loadProductDetailOrThrow( tx.orm, created.id );
+      } );
+    } catch ( error ) {
+      if ( isUniqueViolation( error ) ) {
+        throw new ConflictException( 'A product with this slug already exists' );
+      }
+      throw error;
+    }
+  }
+
+  async updateProduct( id: number, input: UpdateProductRequest ): Promise<ProductDetailDto> {
     try {
       return await this.prisma.db.transaction( async ( tx ) => {
         const existing = await tx.orm.public.Product
@@ -113,65 +202,79 @@ export class ProductsService {
           throw new NotFoundException( 'Product not found' );
         }
 
-        await this.validateCategoryTarget( tx.orm, input.categoryId, input.subCategoryId );
+        const ctx = await this.validateAndNormalizeSaveContext( tx.orm, input, id );
+        const nextSimpleSku = ctx.hasVariants ? null : ( existing.sku ?? formatSimpleProductSku( id ) );
 
-        if ( !existing.hasVariants ) {
-          if ( !input.sku ) {
-            throw new BadRequestException( 'SKU is required for simple products' );
-          }
+        await tx.orm.public.Product.where( { id } ).update( {
+          name: ctx.name,
+          slug: ctx.slug,
+          status: ctx.status,
+          sku: nextSimpleSku,
+          shortDescription: ctx.shortDescription,
+          longDescriptionHtml: ctx.longDescriptionHtml,
+          seoTitle: ctx.seoTitle,
+          seoDescription: ctx.seoDescription,
+          priceCents: ctx.priceCents,
+          compareAtPriceCents: ctx.compareAtPriceCents,
+          stock: ctx.stock,
+          hasVariants: ctx.hasVariants,
+          updatedAt: new Date()
+        } );
 
-          const normalizedSku = input.sku.toUpperCase();
-          const [ otherProductSkus, variantSkus ] = await Promise.all( [
-            tx.orm.public.Product
-              .where( ( p ) => p.id.neq( id ) )
-              .select( 'sku' )
-              .all(),
-            tx.orm.public.ProductVariant
-              .select( 'sku' )
-              .all()
-          ] );
+        await this.syncProductRelations( tx.orm, id, ctx, existing.lastVariantSeq );
 
-          const hasSkuCollision = otherProductSkus.some( ( row ) => row.sku?.trim().toUpperCase() === normalizedSku )
-            || variantSkus.some( ( row ) => row.sku.trim().toUpperCase() === normalizedSku );
-          if ( hasSkuCollision ) {
-            throw new ConflictException( 'A product or variation with this SKU already exists' );
-          }
-
-          if ( input.priceCents === undefined ) {
-            throw new BadRequestException( 'Price is required for simple products' );
-          }
-
-          const nextCompareAt = input.compareAtPriceCents !== undefined && input.compareAtPriceCents !== null && input.compareAtPriceCents > input.priceCents
-            ? input.compareAtPriceCents
-            : null;
-
-          await tx.orm.public.Product.where( { id } ).update( {
-            name: input.name,
-            sku: input.sku,
-            priceCents: input.priceCents,
-            compareAtPriceCents: nextCompareAt,
-            stock: input.stock === undefined ? existing.stock : input.stock,
-            status: input.status,
-            updatedAt: new Date()
-          } );
-        } else {
-          await tx.orm.public.Product.where( { id } ).update( {
-            name: input.name,
-            status: input.status,
-            updatedAt: new Date()
-          } );
-        }
-
-        await this.reassignPrimaryCategory( tx.orm, id, input.categoryId, input.subCategoryId );
-
-        return this.getProductListItemOrThrow( tx.orm, id );
+        return this.loadProductDetailOrThrow( tx.orm, id );
       } );
     } catch ( error ) {
       if ( isUniqueViolation( error ) ) {
-        throw new ConflictException( 'A product with this SKU already exists' );
+        throw new ConflictException( 'A product with this slug already exists' );
       }
       throw error;
     }
+  }
+
+  async quickUpdateProduct( id: number, input: QuickUpdateProductRequest ): Promise<ProductListItemDto> {
+    return this.prisma.db.transaction( async ( tx ) => {
+      const existing = await tx.orm.public.Product
+        .where( { id } )
+        .forUpdate()
+        .first();
+
+      if ( !existing ) {
+        throw new NotFoundException( 'Product not found' );
+      }
+
+      await this.validateCategoryTarget( tx.orm, input.categoryId, input.subCategoryId );
+
+      if ( !existing.hasVariants ) {
+        if ( input.priceCents === undefined ) {
+          throw new BadRequestException( 'Price is required for simple products' );
+        }
+
+        const nextCompareAt = input.compareAtPriceCents !== undefined && input.compareAtPriceCents !== null && input.compareAtPriceCents > input.priceCents
+          ? input.compareAtPriceCents
+          : null;
+
+        await tx.orm.public.Product.where( { id } ).update( {
+          name: input.name,
+          priceCents: input.priceCents,
+          compareAtPriceCents: nextCompareAt,
+          stock: input.stock === undefined ? existing.stock : input.stock,
+          status: input.status,
+          updatedAt: new Date()
+        } );
+      } else {
+        await tx.orm.public.Product.where( { id } ).update( {
+          name: input.name,
+          status: input.status,
+          updatedAt: new Date()
+        } );
+      }
+
+      await this.reassignPrimaryCategory( tx.orm, id, input.categoryId, input.subCategoryId );
+
+      return this.getProductListItemOrThrow( tx.orm, id );
+    } );
   }
 
   async updateStatus( id: number, status: ProductStatus ): Promise<ProductListItemDto> {
@@ -207,33 +310,20 @@ export class ProductsService {
         throw new NotFoundException( 'Product not found' );
       }
 
-      const [ existingProducts, variantSkuRows ] = await Promise.all( [
-        tx.orm.public.Product.select( 'slug', 'sku' ).all(),
-        tx.orm.public.ProductVariant.select( 'sku' ).all()
-      ] );
+      const existingProducts = await tx.orm.public.Product.select( 'slug' ).all();
 
       const usedSlugs = new Set<string>();
-      const usedSkus = new Set<string>();
       for ( const row of existingProducts ) {
         usedSlugs.add( row.slug.toLowerCase() );
-        if ( row.sku ) {
-          usedSkus.add( row.sku.trim().toUpperCase() );
-        }
-      }
-      for ( const row of variantSkuRows ) {
-        usedSkus.add( row.sku.trim().toUpperCase() );
       }
 
       const nextSlug = buildUniqueSlug( source.slug, usedSlugs );
-      const nextSimpleSku = source.hasVariants
-        ? null
-        : buildUniqueCopySku( source.sku ?? `SF-${ source.id }`, usedSkus );
 
       const createdProduct = await tx.orm.public.Product.create( {
         name: buildCopyName( source.name ),
         slug: nextSlug,
         status: 'draft',
-        sku: nextSimpleSku,
+        sku: null,
         shortDescription: source.shortDescription,
         longDescriptionHtml: source.longDescriptionHtml,
         seoTitle: source.seoTitle,
@@ -241,8 +331,15 @@ export class ProductsService {
         priceCents: source.priceCents,
         compareAtPriceCents: source.compareAtPriceCents,
         stock: source.stock,
-        hasVariants: source.hasVariants
+        hasVariants: source.hasVariants,
+        lastVariantSeq: source.hasVariants ? source.variants.length : 0
       } );
+
+      if ( !source.hasVariants ) {
+        await tx.orm.public.Product
+          .where( { id: createdProduct.id } )
+          .update( { sku: formatSimpleProductSku( createdProduct.id ) } );
+      }
 
       const variantIdMap = new Map<number, number>();
       const sourceVariantIds = source.variants.map( ( v ) => v.id );
@@ -252,10 +349,10 @@ export class ProductsService {
           .all()
         : [];
 
-      for ( const variant of source.variants ) {
+      for ( const [ index, variant ] of source.variants.entries() ) {
         const createdVariant = await tx.orm.public.ProductVariant.create( {
           productId: createdProduct.id,
-          sku: buildUniqueCopySku( variant.sku, usedSkus ),
+          sku: formatVariantProductSku( createdProduct.id, index + 1 ),
           name: variant.name,
           priceCents: variant.priceCents,
           compareAtPriceCents: variant.compareAtPriceCents,
@@ -666,6 +763,446 @@ export class ProductsService {
       throw new NotFoundException( 'Product not found' );
     }
     return toProductListItemDto( record );
+  }
+
+  private async loadProductDetailOrThrow( orm: PrismaOrm, id: number ): Promise<ProductDetailDto> {
+    const product = await orm.public.Product
+      .where( { id } )
+      .include( 'variants', ( v ) => (
+        v.select( 'id', 'productId', 'sku', 'name', 'priceCents', 'compareAtPriceCents', 'stock', 'isActive' )
+          .orderBy( ( item ) => item.id.asc() )
+      ) )
+      .include( 'images', ( img ) => (
+        img.select( 'id', 'url', 'alt', 'backgroundRemoved', 'position', 'variantId' )
+          .orderBy( [ ( item ) => item.position.asc(), ( item ) => item.id.asc() ] )
+      ) )
+      .include( 'categories', ( pc ) => pc.select( 'categoryId', 'isPrimary' ) )
+      .include( 'subCategories', ( ps ) => (
+        ps.select( 'subCategoryId', 'isPrimary' )
+          .include( 'subCategory', ( s ) => s.select( 'categoryId' ) )
+      ) )
+      .include( 'tags', ( pt ) => pt.select( 'tagId' ) )
+      .include( 'attributeValues', ( pa ) => (
+        pa.select( 'attributeId', 'textValue', 'textValues', 'numericValue', 'booleanValue' )
+          .orderBy( ( item ) => item.attributeId.asc() )
+      ) )
+      .first();
+
+    if ( !product ) {
+      throw new NotFoundException( 'Product not found' );
+    }
+
+    const variantIds = product.variants.map( ( v ) => v.id );
+    const variantAttrMap = new Map<number, LoadedVariantAttributeRow[]>();
+
+    if ( variantIds.length > 0 ) {
+      const variantAttrs = await orm.public.ProductVariantAttributeValue
+        .where( ( pv ) => pv.variantId.in( variantIds ) )
+        .select( 'variantId', 'textValue', 'numericValue', 'booleanValue' )
+        .include( 'attribute', ( a ) => a.select( 'id', 'name', 'unit' ) )
+        .orderBy( ( pv ) => pv.attributeId.asc() )
+        .all();
+
+      for ( const row of variantAttrs ) {
+        const list = variantAttrMap.get( row.variantId ) ?? [];
+        list.push( row );
+        variantAttrMap.set( row.variantId, list );
+      }
+    }
+
+    return toProductDetailDto( {
+      ...product,
+      variants: product.variants.map( ( variant ) => ( {
+        ...variant,
+        attributeValues: variantAttrMap.get( variant.id ) ?? []
+      } ) )
+    } );
+  }
+
+  private async validateAndNormalizeSaveContext(
+    orm: PrismaOrm,
+    input: SaveProductRequest,
+    excludeProductId?: number
+  ): Promise<NormalizedProductSaveContext> {
+    await this.validateTaxonomyLinks( orm, input );
+    const { attributeValues, variants } = await this.validateAndNormalizeAttributes( orm, input );
+    const slug = await this.resolveUniqueSlug( orm, input, excludeProductId );
+
+    let resolvedPriceCents = input.priceCents;
+    let resolvedCompareAtPriceCents: number | null = input.priceCents > 0 && input.compareAtPriceCents !== null && input.compareAtPriceCents > input.priceCents
+      ? input.compareAtPriceCents
+      : null;
+    let resolvedStock: number | null = input.stock;
+
+    if ( input.hasVariants ) {
+      const lowest = resolveLowestVariantPricing( variants, 0 );
+      resolvedPriceCents = lowest.priceCents;
+      resolvedCompareAtPriceCents = lowest.compareAtPriceCents;
+      resolvedStock = computeEffectiveProductStock( true, variants, null );
+    }
+
+    return {
+      name: input.name,
+      slug,
+      status: input.status,
+      shortDescription: input.shortDescription,
+      longDescriptionHtml: input.longDescriptionHtml,
+      seoTitle: input.seoTitle,
+      seoDescription: input.seoDescription,
+      priceCents: resolvedPriceCents,
+      compareAtPriceCents: resolvedCompareAtPriceCents,
+      stock: resolvedStock,
+      hasVariants: input.hasVariants,
+      categories: input.categories,
+      tagIds: input.tagIds,
+      attributeValues,
+      variants
+    };
+  }
+
+  private async validateTaxonomyLinks(
+    orm: PrismaOrm,
+    input: SaveProductRequest
+  ): Promise<void> {
+    const categoryIds = input.categories.map( ( cat ) => cat.categoryId );
+    const categoryRows = categoryIds.length > 0
+      ? await orm.public.Category.where( ( c ) => c.id.in( categoryIds ) ).select( 'id' ).all()
+      : [];
+
+    if ( categoryRows.length !== categoryIds.length ) {
+      throw new BadRequestException( 'One or more selected categories do not exist' );
+    }
+
+    const allSubIds = input.categories.flatMap( ( cat ) => cat.subCategoryIds );
+    const subCategoryRows = allSubIds.length > 0
+      ? await orm.public.SubCategory.where( ( s ) => s.id.in( allSubIds ) ).select( 'id', 'categoryId' ).all()
+      : [];
+
+    const subParentById = new Map( subCategoryRows.map( ( row ) => [ row.id, row.categoryId ] ) );
+    for ( const cat of input.categories ) {
+      for ( const subId of cat.subCategoryIds ) {
+        if ( subParentById.get( subId ) !== cat.categoryId ) {
+          throw new BadRequestException( 'One or more subcategories do not belong to their parent category' );
+        }
+      }
+    }
+
+    if ( input.tagIds.length > 0 ) {
+      const tagRows = await orm.public.Tag.where( ( t ) => t.id.in( input.tagIds ) ).select( 'id' ).all();
+      if ( tagRows.length !== input.tagIds.length ) {
+        throw new BadRequestException( 'One or more selected tags do not exist' );
+      }
+    }
+  }
+
+  private async validateAndNormalizeAttributes(
+    orm: PrismaOrm,
+    input: SaveProductRequest
+  ): Promise<{ attributeValues: NormalizedAttributeValueRecord[]; variants: NormalizedVariantRecord[] }> {
+    const variantAttrId = input.hasVariants && input.variants.length > 0 ? input.variants[ 0 ]!.attributeId : null;
+    if ( variantAttrId !== null && input.attributeValues.some( ( attr ) => attr.attributeId === variantAttrId ) ) {
+      throw new BadRequestException( 'The variation attribute cannot also be assigned as a filter attribute' );
+    }
+
+    const referencedAttrIds = Array.from( new Set( [
+      ...input.attributeValues.map( ( attr ) => attr.attributeId ),
+      ...( variantAttrId !== null ? [ variantAttrId ] : [] )
+    ] ) );
+
+    const attrRows = referencedAttrIds.length > 0
+      ? await orm.public.Attribute.where( ( a ) => a.id.in( referencedAttrIds ) ).all()
+      : [];
+
+    if ( attrRows.length !== referencedAttrIds.length ) {
+      throw new BadRequestException( 'One or more selected attributes do not exist' );
+    }
+
+    const attrById = new Map( attrRows.map( ( row ) => [ row.id, row ] ) );
+
+    const attributeValues: NormalizedAttributeValueRecord[] = [];
+    for ( const attrInput of input.attributeValues ) {
+      const attr = attrById.get( attrInput.attributeId )!;
+
+      switch ( attr.type ) {
+        case 'options': {
+          const canonicalByKey = new Map( attr.values.map( ( val ) => [ normalizeBasicSearchText( val ), val ] ) );
+          const seen = new Set<string>();
+          const resolvedValues: string[] = [];
+
+          for ( const raw of attrInput.textValues ?? [] ) {
+            const canonical = canonicalByKey.get( normalizeBasicSearchText( raw ) );
+            if ( !canonical ) {
+              throw new BadRequestException( `Invalid option "${ raw }" for attribute "${ attr.name }"` );
+            }
+            if ( !seen.has( canonical ) ) {
+              seen.add( canonical );
+              resolvedValues.push( canonical );
+            }
+          }
+
+          if ( resolvedValues.length > 0 ) {
+            attributeValues.push( {
+              attributeId: attr.id,
+              textValue: null,
+              textValues: resolvedValues,
+              numericValue: null,
+              booleanValue: null
+            } );
+          }
+          break;
+        }
+        case 'free_text': {
+          const trimmed = attrInput.textValue?.trim() ?? '';
+          if ( trimmed.length > 0 ) {
+            attributeValues.push( {
+              attributeId: attr.id,
+              textValue: trimmed,
+              textValues: [],
+              numericValue: null,
+              booleanValue: null
+            } );
+          }
+          break;
+        }
+        case 'numeric': {
+          if ( attrInput.numericValue !== undefined && attrInput.numericValue !== null ) {
+            attributeValues.push( {
+              attributeId: attr.id,
+              textValue: null,
+              textValues: [],
+              numericValue: attrInput.numericValue,
+              booleanValue: null
+            } );
+          }
+          break;
+        }
+        case 'boolean': {
+          if ( attrInput.booleanValue !== undefined && attrInput.booleanValue !== null ) {
+            attributeValues.push( {
+              attributeId: attr.id,
+              textValue: null,
+              textValues: [],
+              numericValue: null,
+              booleanValue: attrInput.booleanValue
+            } );
+          }
+          break;
+        }
+      }
+    }
+
+    const variants: NormalizedVariantRecord[] = [];
+    if ( input.hasVariants && variantAttrId !== null ) {
+      const variantAttr = attrById.get( variantAttrId )!;
+      if ( variantAttr.type !== 'options' ) {
+        throw new BadRequestException( 'Variation attribute must be of type options' );
+      }
+
+      const canonicalByKey = new Map( variantAttr.values.map( ( val ) => [ normalizeBasicSearchText( val ), val ] ) );
+      for ( const variant of input.variants ) {
+        const canonicalOption = canonicalByKey.get( normalizeBasicSearchText( variant.optionValue ) );
+        if ( !canonicalOption ) {
+          throw new BadRequestException( `Invalid variation option "${ variant.optionValue }" for attribute "${ variantAttr.name }"` );
+        }
+
+        const normalizedCompareAt = variant.priceCents > 0 && variant.compareAtPriceCents !== null && variant.compareAtPriceCents > variant.priceCents
+          ? variant.compareAtPriceCents
+          : null;
+
+        variants.push( {
+          id: variant.id,
+          name: variant.name,
+          priceCents: variant.priceCents,
+          compareAtPriceCents: normalizedCompareAt,
+          stock: variant.stock,
+          isActive: variant.isActive,
+          attributeId: variantAttr.id,
+          optionValue: canonicalOption
+        } );
+      }
+    }
+
+    return { attributeValues, variants };
+  }
+
+  private async resolveUniqueSlug(
+    orm: PrismaOrm,
+    input: SaveProductRequest,
+    excludeProductId?: number
+  ): Promise<string> {
+    const productRows = await orm.public.Product.select( 'id', 'slug' ).all();
+
+    const otherUsedSlugs = new Set<string>();
+    for ( const row of productRows ) {
+      if ( excludeProductId !== undefined && row.id === excludeProductId ) {
+        continue;
+      }
+      otherUsedSlugs.add( row.slug.trim().toLowerCase() );
+    }
+
+    if ( input.slug !== null ) {
+      if ( otherUsedSlugs.has( input.slug.toLowerCase() ) ) {
+        throw new ConflictException( { message: 'Este slug já está sendo usado por outro produto.', field: 'slug' } );
+      }
+      return input.slug.toLowerCase();
+    }
+
+    return buildUniqueProductSlug( input.name, otherUsedSlugs );
+  }
+
+  private async syncProductRelations(
+    orm: PrismaOrm,
+    productId: number,
+    ctx: NormalizedProductSaveContext,
+    currentLastVariantSeq: number
+  ): Promise<void> {
+    await Promise.all( [
+      orm.public.ProductCategory.where( { productId } ).deleteAll(),
+      orm.public.ProductSubCategory.where( { productId } ).deleteAll(),
+      orm.public.ProductTag.where( { productId } ).deleteAll(),
+      orm.public.ProductAttributeValue.where( { productId } ).deleteAll()
+    ] );
+
+    for ( const cat of ctx.categories ) {
+      await orm.public.ProductCategory.create( {
+        productId,
+        categoryId: cat.categoryId,
+        isPrimary: cat.isPrimary
+      } );
+
+      for ( const subId of cat.subCategoryIds ) {
+        await orm.public.ProductSubCategory.create( {
+          productId,
+          subCategoryId: subId,
+          isPrimary: cat.isPrimary && cat.primarySubCategoryId === subId
+        } );
+      }
+    }
+
+    for ( const tagId of ctx.tagIds ) {
+      await orm.public.ProductTag.create( { productId, tagId } );
+    }
+
+    for ( const attr of ctx.attributeValues ) {
+      await orm.public.ProductAttributeValue.create( {
+        productId,
+        attributeId: attr.attributeId,
+        textValue: attr.textValue,
+        textValues: attr.textValues,
+        numericValue: attr.numericValue,
+        booleanValue: attr.booleanValue
+      } );
+    }
+
+    // Reconcile variants in place so surviving ProductImage.variantId links are preserved.
+    const existingVariants = await orm.public.ProductVariant
+      .where( { productId } )
+      .select( 'id', 'sku' )
+      .all();
+
+    if ( !ctx.hasVariants ) {
+      if ( existingVariants.length > 0 ) {
+        // Keep pictures as product-level images instead of cascading their deletion with the variants.
+        await orm.public.ProductImage
+          .where( ( img ) => img.variantId.in( existingVariants.map( ( row ) => row.id ) ) )
+          .update( { variantId: null } );
+        await orm.public.ProductVariant.where( { productId } ).deleteAll();
+      }
+      return;
+    }
+
+    const existingById = new Map( existingVariants.map( ( row ) => [ row.id, row ] ) );
+    const incomingSurvivingIds = new Set(
+      ctx.variants
+        .map( ( v ) => v.id )
+        .filter( ( id ): id is number => id !== undefined && existingById.has( id ) )
+    );
+
+    const removedVariantIds = existingVariants
+      .map( ( row ) => row.id )
+      .filter( ( id ) => !incomingSurvivingIds.has( id ) );
+
+    if ( removedVariantIds.length > 0 ) {
+      // Keep pictures as product-level images instead of cascading their deletion with the variants.
+      await orm.public.ProductImage
+        .where( ( img ) => img.variantId.in( removedVariantIds ) )
+        .update( { variantId: null } );
+      await orm.public.ProductVariant
+        .where( ( pv ) => pv.id.in( removedVariantIds ) )
+        .deleteAll();
+    }
+
+    // Process surviving variant updates (existing SKUs remain immutable) before creating new variants.
+    const survivingUpdates = ctx.variants.filter(
+      ( v ): v is NormalizedVariantRecord & { id: number } => v.id !== undefined && existingById.has( v.id )
+    );
+    const newVariants = ctx.variants.filter(
+      ( v ) => v.id === undefined || !existingById.has( v.id )
+    );
+
+    const finalVariantAssignments: { variantId: number; attributeId: number; optionValue: string }[] = [];
+
+    for ( const variant of survivingUpdates ) {
+      await orm.public.ProductVariant.where( { id: variant.id } ).update( {
+        name: variant.name,
+        priceCents: variant.priceCents,
+        compareAtPriceCents: variant.compareAtPriceCents,
+        stock: variant.stock,
+        isActive: variant.isActive
+      } );
+      finalVariantAssignments.push( {
+        variantId: variant.id,
+        attributeId: variant.attributeId,
+        optionValue: variant.optionValue
+      } );
+    }
+
+    let nextVariantSeq = Math.max(
+      currentLastVariantSeq,
+      existingVariants.length,
+      ...existingVariants.map( ( row ) => extractTrailingVariantSeq( row.sku ) )
+    );
+
+    for ( const variant of newVariants ) {
+      nextVariantSeq += 1;
+      const createdVariant = await orm.public.ProductVariant.create( {
+        productId,
+        sku: formatVariantProductSku( productId, nextVariantSeq ),
+        name: variant.name,
+        priceCents: variant.priceCents,
+        compareAtPriceCents: variant.compareAtPriceCents,
+        stock: variant.stock,
+        isActive: variant.isActive
+      } );
+      finalVariantAssignments.push( {
+        variantId: createdVariant.id,
+        attributeId: variant.attributeId,
+        optionValue: variant.optionValue
+      } );
+    }
+
+    if ( newVariants.length > 0 && nextVariantSeq > currentLastVariantSeq ) {
+      await orm.public.Product
+        .where( { id: productId } )
+        .update( { lastVariantSeq: nextVariantSeq } );
+    }
+
+    const allFinalVariantIds = finalVariantAssignments.map( ( item ) => item.variantId );
+    if ( allFinalVariantIds.length > 0 ) {
+      await orm.public.ProductVariantAttributeValue
+        .where( ( pva ) => pva.variantId.in( allFinalVariantIds ) )
+        .deleteAll();
+
+      for ( const item of finalVariantAssignments ) {
+        await orm.public.ProductVariantAttributeValue.create( {
+          variantId: item.variantId,
+          attributeId: item.attributeId,
+          textValue: item.optionValue,
+          numericValue: null,
+          booleanValue: null
+        } );
+      }
+    }
   }
 
   private async resolveSubCategoryParentIds( orm: PrismaOrm, subCategoryIds?: number[] ): Promise<Set<number>> {

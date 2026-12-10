@@ -24,7 +24,7 @@
     </CardHeader>
 
     <CardContent class="p-6">
-      <ProductGalleryGrid empty-title="Arraste as fotos gerais do produto aqui ou clique para selecionar" empty-description="Upload múltiplo com recorte quadrado 1:1 imediato e opção de fundo branco. A 1ª foto será a capa do produto." helper-text="Arraste os cards para reordenar • A 1ª foto será a capa • Recorte 1:1 disponível em cada imagem." :images="sharedImages" :product-name="productName" :target-variant-id="null" :error="error" ref="galleryGridRef" @update:images="handleSharedImagesUpdate" />
+      <ProductGalleryGrid empty-title="Arraste as fotos gerais do produto aqui ou clique para selecionar" empty-description="Upload múltiplo com recorte quadrado 1:1 imediato e opção de fundo branco. A 1ª foto será a capa do produto." helper-text="Arraste os cards para reordenar • A 1ª foto será a capa • Recorte 1:1 disponível em cada imagem." :images="sharedImages" :product-name="productName" :target-variant-key="null" :error="error" ref="galleryGridRef" @update:images="handleSharedImagesUpdate" />
     </CardContent>
   </Card>
 </template>
@@ -36,30 +36,30 @@
   import { Button } from '@sagrada-familia/ui/button';
   import { Card, CardContent, CardHeader, CardTitle } from '@sagrada-familia/ui/card';
   import ProductGalleryGrid from '@/components/products/editor/ProductGalleryGrid.vue';
-  import type { ProductImageItem } from '@/data/products';
+  import type { ProductEditorImageItem } from '@/lib/product-editor';
 
   const props = defineProps<{
-    images: ProductImageItem[];
+    images: ProductEditorImageItem[];
     productName: string;
     error?: string;
   }>();
 
   const emit = defineEmits<{
-    'update:images': [ images: ProductImageItem[] ];
+    'update:images': [ images: ProductEditorImageItem[] ];
   }>();
 
   const galleryGridRef = ref<InstanceType<typeof ProductGalleryGrid> | null>( null );
 
-  const sharedImages = computed<ProductImageItem[]>( () => {
-    return props.images.filter( ( img ) => img.variantId === null );
+  const sharedImages = computed<ProductEditorImageItem[]>( () => {
+    return props.images.filter( ( img ) => img.variantKey === null );
   } );
 
   const triggerFilePicker = () => {
     galleryGridRef.value?.triggerFilePicker();
   };
 
-  const handleSharedImagesUpdate = ( nextShared: ProductImageItem[] ) => {
-    const variantImages = props.images.filter( ( img ) => img.variantId !== null );
+  const handleSharedImagesUpdate = ( nextShared: ProductEditorImageItem[] ) => {
+    const variantImages = props.images.filter( ( img ) => img.variantKey !== null );
     emit( 'update:images', [ ...nextShared, ...variantImages ] );
   };
 </script>

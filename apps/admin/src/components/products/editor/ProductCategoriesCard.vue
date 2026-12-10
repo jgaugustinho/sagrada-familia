@@ -58,45 +58,45 @@
 
       <!-- Hierarchical Tree -->
       <ul class="space-y-1 max-h-72 overflow-y-auto pr-1" aria-label="Árvore de categorias">
-        <li v-for="category in visibleCategories" :key="category.slug">
-          <div class="flex items-center justify-between gap-1.5 rounded-xl px-2 py-1.5 transition-colors" :class="isCategorySelected( category.slug ) ? 'bg-surface/65' : 'hover:bg-surface/45'">
-            <label class="flex flex-1 items-center gap-2.5 min-w-0 cursor-pointer" :for="`form-cat-${ category.slug }`">
-              <Checkbox class="cursor-pointer" :id="`form-cat-${ category.slug }`" :model-value="isCategorySelected( category.slug )" @update:model-value="toggleCategory( category.slug )" />
+        <li v-for="category in visibleCategories" :key="category.id">
+          <div class="flex items-center justify-between gap-1.5 rounded-xl px-2 py-1.5 transition-colors" :class="isCategorySelected( category.id ) ? 'bg-surface/65' : 'hover:bg-surface/45'">
+            <label class="flex flex-1 items-center gap-2.5 min-w-0 cursor-pointer" :for="`form-cat-${ category.id }`">
+              <Checkbox class="cursor-pointer" :id="`form-cat-${ category.id }`" :model-value="isCategorySelected( category.id )" @update:model-value="toggleCategory( category.id )" />
 
-              <span class="truncate text-xs sm:text-sm" :class="isCategorySelected( category.slug ) ? 'font-semibold text-foreground' : 'text-foreground/85'">
+              <span class="truncate text-xs sm:text-sm" :class="isCategorySelected( category.id ) ? 'font-semibold text-foreground' : 'text-foreground/85'">
                 {{ category.name }}
               </span>
             </label>
 
             <div class="flex items-center gap-1 shrink-0">
               <!-- Parent can only be marked as primary when it has NO selected subcategories -->
-              <button type="button" class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer" v-if="isCategorySelected( category.slug ) && getSelectedSubCount( category.slug ) === 0" :aria-pressed="isPrimaryParentCategory( category.slug )" :class="isPrimaryParentCategory( category.slug ) ? 'border-primary bg-primary/15 text-gold-dark' : 'border-gold-light/50 bg-background text-muted-foreground hover:text-gold-dark hover:border-primary/60'" @click="setPrimaryParentCategory( category.slug )">
-                <Star class="size-2.5" aria-hidden="true" :class="isPrimaryParentCategory( category.slug ) ? 'fill-primary text-primary' : ''" />
-                <span>{{ isPrimaryParentCategory( category.slug ) ? 'Principal' : 'Tornar principal' }}</span>
+              <button type="button" class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer" v-if="isCategorySelected( category.id ) && getSelectedSubCount( category.id ) === 0" :aria-pressed="isPrimaryParentCategory( category.id )" :class="isPrimaryParentCategory( category.id ) ? 'border-primary bg-primary/15 text-gold-dark' : 'border-gold-light/50 bg-background text-muted-foreground hover:text-gold-dark hover:border-primary/60'" @click="setPrimaryParentCategory( category.id )">
+                <Star class="size-2.5" aria-hidden="true" :class="isPrimaryParentCategory( category.id ) ? 'fill-primary text-primary' : ''" />
+                <span>{{ isPrimaryParentCategory( category.id ) ? 'Principal' : 'Tornar principal' }}</span>
               </button>
 
-              <button type="button" class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-surface hover:text-gold-dark transition-colors cursor-pointer" v-if="category.subCategories.length > 0" :aria-expanded="isCategoryExpanded( category.slug )" :aria-label="`Alternar subcategorias de ${ category.name }`" @click="toggleExpand( category.slug )">
-                <span class="rounded-full bg-primary/15 px-1.5 py-0 text-[10px] font-semibold text-gold-dark tabular-nums" v-if="getSelectedSubCount( category.slug ) > 0">{{ getSelectedSubCount( category.slug ) }}</span>
+              <button type="button" class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-surface hover:text-gold-dark transition-colors cursor-pointer" v-if="category.subCategories.length > 0" :aria-expanded="isCategoryExpanded( category.id )" :aria-label="`Alternar subcategorias de ${ category.name }`" @click="toggleExpand( category.id )">
+                <span class="rounded-full bg-primary/15 px-1.5 py-0 text-[10px] font-semibold text-gold-dark tabular-nums" v-if="getSelectedSubCount( category.id ) > 0">{{ getSelectedSubCount( category.id ) }}</span>
                 <span class="tabular-nums" v-else>{{ category.subCategories.length }}</span>
-                <ChevronRight class="size-3.5 transition-transform duration-150 motion-reduce:transition-none" aria-hidden="true" :class="isCategoryExpanded( category.slug ) ? 'rotate-90 text-gold-dark' : ''" />
+                <ChevronRight class="size-3.5 transition-transform duration-150 motion-reduce:transition-none" aria-hidden="true" :class="isCategoryExpanded( category.id ) ? 'rotate-90 text-gold-dark' : ''" />
               </button>
             </div>
           </div>
 
-          <ul class="ml-3 pl-3 mt-0.5 mb-1.5 border-l border-gold-light/35 space-y-0.5" v-if="isCategoryExpanded( category.slug )">
-            <li v-for="sub in getFilteredSubCategories( category )" :key="sub.slug">
+          <ul class="ml-3 pl-3 mt-0.5 mb-1.5 border-l border-gold-light/35 space-y-0.5" v-if="isCategoryExpanded( category.id )">
+            <li v-for="sub in getFilteredSubCategories( category )" :key="sub.id">
               <div class="flex items-center justify-between gap-1.5 rounded-lg px-2 py-1 hover:bg-surface/60 transition-colors">
-                <label class="flex flex-1 items-center gap-2 min-w-0 text-xs cursor-pointer" :for="`form-sub-${ category.slug }-${ sub.slug }`">
-                  <Checkbox class="cursor-pointer" :id="`form-sub-${ category.slug }-${ sub.slug }`" :model-value="isSubCategorySelected( category.slug, sub.slug )" @update:model-value="toggleSubCategory( category.slug, sub.slug )" />
+                <label class="flex flex-1 items-center gap-2 min-w-0 text-xs cursor-pointer" :for="`form-sub-${ category.id }-${ sub.id }`">
+                  <Checkbox class="cursor-pointer" :id="`form-sub-${ category.id }-${ sub.id }`" :model-value="isSubCategorySelected( category.id, sub.id )" @update:model-value="toggleSubCategory( category.id, sub.id )" />
 
-                  <span class="truncate" :class="isSubCategorySelected( category.slug, sub.slug ) ? 'font-semibold text-gold-dark' : 'text-muted-foreground'">
+                  <span class="truncate" :class="isSubCategorySelected( category.id, sub.id ) ? 'font-semibold text-gold-dark' : 'text-muted-foreground'">
                     {{ sub.name }}
                   </span>
                 </label>
 
-                <button type="button" class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors shrink-0 cursor-pointer" v-if="isSubCategorySelected( category.slug, sub.slug )" :aria-pressed="isPrimarySubCategory( category.slug, sub.slug )" :class="isPrimarySubCategory( category.slug, sub.slug ) ? 'border-primary bg-primary/15 text-gold-dark' : 'border-gold-light/50 bg-background text-muted-foreground hover:text-gold-dark hover:border-primary/60'" @click="setPrimarySubCategory( category.slug, sub.slug )">
-                  <Star class="size-2.5" aria-hidden="true" :class="isPrimarySubCategory( category.slug, sub.slug ) ? 'fill-primary text-primary' : ''" />
-                  <span>{{ isPrimarySubCategory( category.slug, sub.slug ) ? 'Principal' : 'Tornar principal' }}</span>
+                <button type="button" class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors shrink-0 cursor-pointer" v-if="isSubCategorySelected( category.id, sub.id )" :aria-pressed="isPrimarySubCategory( category.id, sub.id )" :class="isPrimarySubCategory( category.id, sub.id ) ? 'border-primary bg-primary/15 text-gold-dark' : 'border-gold-light/50 bg-background text-muted-foreground hover:text-gold-dark hover:border-primary/60'" @click="setPrimarySubCategory( category.id, sub.id )">
+                  <Star class="size-2.5" aria-hidden="true" :class="isPrimarySubCategory( category.id, sub.id ) ? 'fill-primary text-primary' : ''" />
+                  <span>{{ isPrimarySubCategory( category.id, sub.id ) ? 'Principal' : 'Tornar principal' }}</span>
                 </button>
               </div>
             </li>
@@ -114,29 +114,26 @@
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue';
   import { ChevronRight, FolderTree, Search, Star, X } from '@lucide/vue';
+  import { normalizeBasicSearchText, type CategoryDto, type ProductCategoryAssignmentDto, type SubCategoryDto } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Card, CardContent, CardHeader, CardTitle } from '@sagrada-familia/ui/card';
   import { Checkbox } from '@sagrada-familia/ui/checkbox';
   import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
-  import { useCatalogStore } from '@/composables/useCatalogStore';
-  import { normalizeSearchText } from '@/data/catalog-taxonomy';
-  import type { AdminCategory, AdminSubCategory } from '@/data/categories';
-  import { getPrimaryCategoryLabels, type ProductCategoryAssignment } from '@/data/products';
+  import { getPrimaryCategoryDisplayLabel } from '@/lib/product-editor';
 
   const props = defineProps<{
-    categories: ProductCategoryAssignment[];
+    availableCategories: CategoryDto[];
+    categories: ProductCategoryAssignmentDto[];
     error?: string;
   }>();
 
   const emit = defineEmits<{
-    'update:categories': [ categories: ProductCategoryAssignment[] ];
+    'update:categories': [ categories: ProductCategoryAssignmentDto[] ];
   }>();
 
-  const { categories: storeCategories, getCategoryBySlug } = useCatalogStore();
-
   const searchQuery = ref<string>( '' );
-  const expandedSlugs = ref<string[]>( [] );
-  const seenCategoriesWithSubs = new Set<string>();
+  const expandedCategoryIds = ref<number[]>( [] );
+  const seenCategoriesWithSubs = new Set<number>();
 
   watch( () => props.categories, ( nextCategories ) => {
     if ( nextCategories.length === 0 ) {
@@ -145,104 +142,99 @@
     }
 
     for ( const item of nextCategories ) {
-      if ( item.subCategorySlugs.length > 0 && !seenCategoriesWithSubs.has( item.categorySlug ) ) {
-        seenCategoriesWithSubs.add( item.categorySlug );
-        if ( !expandedSlugs.value.includes( item.categorySlug ) ) {
-          expandedSlugs.value = [ ...expandedSlugs.value, item.categorySlug ];
+      if ( item.subCategoryIds.length > 0 && !seenCategoriesWithSubs.has( item.categoryId ) ) {
+        seenCategoriesWithSubs.add( item.categoryId );
+        if ( !expandedCategoryIds.value.includes( item.categoryId ) ) {
+          expandedCategoryIds.value = [ ...expandedCategoryIds.value, item.categoryId ];
         }
       }
     }
   }, { immediate: true } );
 
   const primaryDisplayLabel = computed<string | null>( () => {
-    const hasPrimary = props.categories.some( ( item ) => item.isPrimary );
-    if ( !hasPrimary ) {
-      return null;
-    }
-
-    return getPrimaryCategoryLabels( { categories: props.categories }, storeCategories.value ).primaryDisplayLabel;
+    return getPrimaryCategoryDisplayLabel( props.categories, props.availableCategories );
   } );
 
-  const normalizedQuery = computed<string>( () => normalizeSearchText( searchQuery.value ) );
+  const normalizedQuery = computed<string>( () => normalizeBasicSearchText( searchQuery.value ) );
 
-  const visibleCategories = computed<AdminCategory[]>( () => {
+  const visibleCategories = computed<CategoryDto[]>( () => {
     if ( !normalizedQuery.value ) {
-      return storeCategories.value;
+      return props.availableCategories;
     }
 
-    return storeCategories.value.filter( ( category ) => {
-      if ( normalizeSearchText( category.name ).includes( normalizedQuery.value ) ) {
+    return props.availableCategories.filter( ( category ) => {
+      if ( normalizeBasicSearchText( category.name ).includes( normalizedQuery.value ) ) {
         return true;
       }
 
-      return category.subCategories.some( ( sub ) => normalizeSearchText( sub.name ).includes( normalizedQuery.value ) );
+      return category.subCategories.some( ( sub ) => normalizeBasicSearchText( sub.name ).includes( normalizedQuery.value ) );
     } );
   } );
 
-  const getFilteredSubCategories = ( category: AdminCategory ): AdminSubCategory[] => {
-    if ( !normalizedQuery.value || normalizeSearchText( category.name ).includes( normalizedQuery.value ) ) {
+  const getFilteredSubCategories = ( category: CategoryDto ): SubCategoryDto[] => {
+    if ( !normalizedQuery.value || normalizeBasicSearchText( category.name ).includes( normalizedQuery.value ) ) {
       return category.subCategories;
     }
 
-    return category.subCategories.filter( ( sub ) => normalizeSearchText( sub.name ).includes( normalizedQuery.value ) );
+    return category.subCategories.filter( ( sub ) => normalizeBasicSearchText( sub.name ).includes( normalizedQuery.value ) );
   };
 
-  const isCategorySelected = ( slug: string ): boolean => {
-    return props.categories.some( ( item ) => item.categorySlug === slug );
+  const isCategorySelected = ( categoryId: number ): boolean => {
+    return props.categories.some( ( item ) => item.categoryId === categoryId );
   };
 
-  const isPrimaryParentCategory = ( slug: string ): boolean => {
-    return props.categories.some( ( item ) => item.categorySlug === slug && item.isPrimary && !item.primarySubCategorySlug );
+  const isPrimaryParentCategory = ( categoryId: number ): boolean => {
+    return props.categories.some( ( item ) => item.categoryId === categoryId && item.isPrimary && item.primarySubCategoryId === null );
   };
 
-  const isPrimarySubCategory = ( categorySlug: string, subSlug: string ): boolean => {
+  const isPrimarySubCategory = ( categoryId: number, subId: number ): boolean => {
     return props.categories.some( ( item ) => (
-      item.categorySlug === categorySlug && item.isPrimary && item.primarySubCategorySlug === subSlug
+      item.categoryId === categoryId && item.isPrimary && item.primarySubCategoryId === subId
     ) );
   };
 
-  const isSubCategorySelected = ( categorySlug: string, subSlug: string ): boolean => {
-    const found = props.categories.find( ( item ) => item.categorySlug === categorySlug );
-    return Boolean( found && found.subCategorySlugs.includes( subSlug ) );
+  const isSubCategorySelected = ( categoryId: number, subId: number ): boolean => {
+    const found = props.categories.find( ( item ) => item.categoryId === categoryId );
+    return Boolean( found && found.subCategoryIds.includes( subId ) );
   };
 
-  const getSelectedSubCount = ( categorySlug: string ): number => {
-    return props.categories.find( ( item ) => item.categorySlug === categorySlug )?.subCategorySlugs.length ?? 0;
+  const getSelectedSubCount = ( categoryId: number ): number => {
+    return props.categories.find( ( item ) => item.categoryId === categoryId )?.subCategoryIds.length ?? 0;
   };
 
-  const isCategoryExpanded = ( slug: string ): boolean => {
+  const isCategoryExpanded = ( categoryId: number ): boolean => {
     if ( normalizedQuery.value ) {
-      const cat = getCategoryBySlug( slug );
-      if ( cat && cat.subCategories.some( ( sub ) => normalizeSearchText( sub.name ).includes( normalizedQuery.value ) ) ) {
+      const cat = props.availableCategories.find( ( item ) => item.id === categoryId );
+      if ( cat && cat.subCategories.some( ( sub ) => normalizeBasicSearchText( sub.name ).includes( normalizedQuery.value ) ) ) {
         return true;
       }
     }
 
-    return expandedSlugs.value.includes( slug );
+    return expandedCategoryIds.value.includes( categoryId );
   };
 
   const clearAllCategories = () => {
-    expandedSlugs.value = [];
+    expandedCategoryIds.value = [];
     seenCategoriesWithSubs.clear();
     searchQuery.value = '';
     emit( 'update:categories', [] );
   };
 
-  const toggleExpand = ( slug: string ) => {
-    if ( expandedSlugs.value.includes( slug ) ) {
-      expandedSlugs.value = expandedSlugs.value.filter( ( item ) => item !== slug );
+  const toggleExpand = ( categoryId: number ) => {
+    if ( expandedCategoryIds.value.includes( categoryId ) ) {
+      expandedCategoryIds.value = expandedCategoryIds.value.filter( ( item ) => item !== categoryId );
     } else {
-      expandedSlugs.value = [ ...expandedSlugs.value, slug ];
+      expandedCategoryIds.value = [ ...expandedCategoryIds.value, categoryId ];
     }
   };
 
-  const removeCategory = ( slug: string ) => {
-    const filtered = props.categories.filter( ( item ) => item.categorySlug !== slug );
+  const removeCategory = ( categoryId: number ) => {
+    const filtered = props.categories.filter( ( item ) => item.categoryId !== categoryId );
     if ( filtered.length > 0 && !filtered.some( ( item ) => item.isPrimary ) ) {
       const [ first, ...rest ] = filtered;
       if ( first ) {
         emit( 'update:categories', [
-          { ...first, isPrimary: true, primarySubCategorySlug: first.primarySubCategorySlug ?? first.subCategorySlugs[ 0 ] },
+          { ...first, isPrimary: true, primarySubCategoryId: first.primarySubCategoryId ?? first.subCategoryIds[ 0 ] ?? null },
           ...rest
         ] );
         return;
@@ -252,29 +244,29 @@
     emit( 'update:categories', filtered );
   };
 
-  const toggleCategory = ( slug: string ) => {
-    if ( isCategorySelected( slug ) ) {
-      removeCategory( slug );
+  const toggleCategory = ( categoryId: number ) => {
+    if ( isCategorySelected( categoryId ) ) {
+      removeCategory( categoryId );
       return;
     }
 
-    const next: ProductCategoryAssignment = {
-      categorySlug: slug,
-      subCategorySlugs: [],
+    const next: ProductCategoryAssignmentDto = {
+      categoryId,
+      subCategoryIds: [],
       isPrimary: props.categories.length === 0,
-      primarySubCategorySlug: undefined
+      primarySubCategoryId: null
     };
 
-    if ( !expandedSlugs.value.includes( slug ) ) {
-      expandedSlugs.value = [ ...expandedSlugs.value, slug ];
+    if ( !expandedCategoryIds.value.includes( categoryId ) ) {
+      expandedCategoryIds.value = [ ...expandedCategoryIds.value, categoryId ];
     }
 
     emit( 'update:categories', [ ...props.categories, next ] );
   };
 
-  const setPrimaryParentCategory = ( slug: string ) => {
-    const target = props.categories.find( ( item ) => item.categorySlug === slug );
-    if ( !target || target.subCategorySlugs.length > 0 ) {
+  const setPrimaryParentCategory = ( categoryId: number ) => {
+    const target = props.categories.find( ( item ) => item.categoryId === categoryId );
+    if ( !target || target.subCategoryIds.length > 0 ) {
       return;
     }
 
@@ -282,76 +274,76 @@
       'update:categories',
       props.categories.map( ( item ) => ( {
         ...item,
-        isPrimary: item.categorySlug === slug,
-        primarySubCategorySlug: undefined
+        isPrimary: item.categoryId === categoryId,
+        primarySubCategoryId: null
       } ) )
     );
   };
 
-  const setPrimarySubCategory = ( categorySlug: string, subSlug: string ) => {
+  const setPrimarySubCategory = ( categoryId: number, subId: number ) => {
     emit(
       'update:categories',
       props.categories.map( ( item ) => {
-        if ( item.categorySlug !== categorySlug ) {
+        if ( item.categoryId !== categoryId ) {
           return {
             ...item,
             isPrimary: false,
-            primarySubCategorySlug: undefined
+            primarySubCategoryId: null
           };
         }
 
-        const subCategorySlugs = item.subCategorySlugs.includes( subSlug )
-          ? item.subCategorySlugs
-          : [ ...item.subCategorySlugs, subSlug ];
+        const subCategoryIds = item.subCategoryIds.includes( subId )
+          ? item.subCategoryIds
+          : [ ...item.subCategoryIds, subId ];
 
         return {
           ...item,
-          subCategorySlugs,
+          subCategoryIds,
           isPrimary: true,
-          primarySubCategorySlug: subSlug
+          primarySubCategoryId: subId
         };
       } )
     );
   };
 
-  const toggleSubCategory = ( categorySlug: string, subSlug: string ) => {
-    const existing = props.categories.find( ( item ) => item.categorySlug === categorySlug );
+  const toggleSubCategory = ( categoryId: number, subId: number ) => {
+    const existing = props.categories.find( ( item ) => item.categoryId === categoryId );
 
     if ( !existing ) {
       const hasPrimaryAlready = props.categories.some( ( item ) => item.isPrimary );
-      const next: ProductCategoryAssignment = {
-        categorySlug,
-        subCategorySlugs: [ subSlug ],
+      const next: ProductCategoryAssignmentDto = {
+        categoryId,
+        subCategoryIds: [ subId ],
         isPrimary: !hasPrimaryAlready,
-        primarySubCategorySlug: !hasPrimaryAlready ? subSlug : undefined
+        primarySubCategoryId: !hasPrimaryAlready ? subId : null
       };
       emit( 'update:categories', [ ...props.categories, next ] );
       return;
     }
 
-    const hasSub = existing.subCategorySlugs.includes( subSlug );
+    const hasSub = existing.subCategoryIds.includes( subId );
     const nextSubs = hasSub
-      ? existing.subCategorySlugs.filter( ( item ) => item !== subSlug )
-      : [ ...existing.subCategorySlugs, subSlug ];
+      ? existing.subCategoryIds.filter( ( item ) => item !== subId )
+      : [ ...existing.subCategoryIds, subId ];
 
     emit(
       'update:categories',
       props.categories.map( ( item ) => {
-        if ( item.categorySlug !== categorySlug ) {
+        if ( item.categoryId !== categoryId ) {
           return item;
         }
 
-        let nextPrimarySub = item.primarySubCategorySlug;
-        if ( !hasSub && item.isPrimary && !item.primarySubCategorySlug ) {
-          nextPrimarySub = subSlug;
-        } else if ( hasSub && item.primarySubCategorySlug === subSlug ) {
-          nextPrimarySub = nextSubs[ 0 ];
+        let nextPrimarySub = item.primarySubCategoryId;
+        if ( !hasSub && item.isPrimary && item.primarySubCategoryId === null ) {
+          nextPrimarySub = subId;
+        } else if ( hasSub && item.primarySubCategoryId === subId ) {
+          nextPrimarySub = nextSubs[ 0 ] ?? null;
         }
 
         return {
           ...item,
-          subCategorySlugs: nextSubs,
-          primarySubCategorySlug: nextPrimarySub
+          subCategoryIds: nextSubs,
+          primarySubCategoryId: nextPrimarySub
         };
       } )
     );

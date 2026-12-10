@@ -25,7 +25,7 @@
       <TablePaginationBar :page="page" :page-size="pageSize" :total-items="totalFiltered" :page-range-start="pageRangeStart" :page-range-end="pageRangeEnd" @update:page="page = $event" @update:page-size="pageSize = $event" />
     </Card>
 
-    <ProductQuickEditSheet :open="isQuickViewOpen" :product="quickViewProduct" :categories="categories" :is-submitting="isMutating" :sku-error="quickEditSkuError" @update:open="handleQuickViewOpenChange" @duplicate="handleDuplicateProduct" @save="handleQuickSaveProduct" @clear-sku-error="quickEditSkuError = null" />
+    <ProductQuickEditSheet :open="isQuickViewOpen" :product="quickViewProduct" :categories="categories" :is-submitting="isMutating" @update:open="handleQuickViewOpenChange" @duplicate="handleDuplicateProduct" @save="handleQuickSaveProduct" />
 
     <ProductsBulkDialogs :active-modal="activeBulkModal" :categories="categories" :selected-count="selectedCount" :preview-products="previewProducts" :single-delete-target="singleDeleteTarget" :is-submitting="isMutating" @update:active-modal="activeBulkModal = $event" @confirm-price="handleBulkPrice" @confirm-promotion="handleBulkPromotion" @confirm-stock="handleBulkStock" @confirm-category="handleBulkCategory" @confirm-delete="handleConfirmDelete" />
   </div>
@@ -56,7 +56,6 @@
   const { products, categories, isLoading, isMutating, loadCategories, loadProducts, searchQuery, isSearchPending, statusTab, selectedCategoryIds, selectedSubCategoryIds, selectedStockStatuses, onlyOnSale, statusCounts, kpiStats, activeKpiKey, activeFilterChips, hasActiveFilters, sortBy, sortDirection, visibleColumns, columnOptions, page, pageSize, totalFiltered, pageRangeStart, pageRangeEnd, selectedCount, previewProducts, selectAllMatching, pageSelectionState, showSelectAllBanner, isRowSelected, toggleRow, toggleCurrentPage, selectAllFiltered, clearSelection, toggleCategory, toggleSubCategory, clearCategories, toggleStockStatus, toggleKpiFilter, clearAllFilters, toggleSort, toggleColumnVisibility, resetVisibleColumns, duplicateProduct, updateProductStatus, quickUpdateProduct, deleteProduct, bulkUpdateStatus, bulkUpdatePrice, bulkUpdatePromotion, bulkUpdateStock, bulkUpdateCategory, bulkDelete } = useProductsTable();
 
   const quickViewProductSnapshot = ref<ProductListItemDto | null>( null );
-  const quickEditSkuError = ref<string | null>( null );
   const activeBulkModal = ref<BulkModalType>( null );
   const singleDeleteTarget = ref<ProductListItemDto | null>( null );
 
@@ -83,7 +82,6 @@
   const handleQuickViewOpenChange = ( open: boolean ) => {
     if ( !open ) {
       quickViewProductSnapshot.value = null;
-      quickEditSkuError.value = null;
     }
   };
 
@@ -93,7 +91,6 @@
   };
 
   const handleViewProduct = ( product: ProductListItemDto ) => {
-    quickEditSkuError.value = null;
     quickViewProductSnapshot.value = product;
   };
 
@@ -150,12 +147,8 @@
   };
 
   const handleQuickSaveProduct = async ( productId: number, payload: QuickUpdateProductRequest ) => {
-    quickEditSkuError.value = null;
     const result = await quickUpdateProduct( productId, payload );
     if ( !result.ok ) {
-      if ( result.isSkuConflict ) {
-        quickEditSkuError.value = result.errorMessage;
-      }
       toast.error( result.errorMessage );
       return;
     }

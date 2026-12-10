@@ -191,7 +191,7 @@
   import { Label } from '@sagrada-familia/ui/label';
   import { Textarea } from '@/components/ui/textarea';
   import { usePersistedState } from '@/composables/usePersistedState';
-  import { formatCurrencyCents } from '@/data/products';
+  import { formatCurrencyCents } from '@/lib/products';
 
   const props = defineProps<{
     fallbackName: string;

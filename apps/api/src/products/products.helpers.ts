@@ -1,4 +1,6 @@
-import { getDiscountPercentageCents, getStockStatus, matchesCatalogSearch, type ProductListCategorySummaryDto, type ProductListFilterParams, type ProductListItemDto, type ProductListKpiDto, type ProductListVariantSummaryDto, type ProductSortColumn, type ProductSortDirection, type ProductStatus } from '@sagrada-familia/contracts';
+import { computeEffectiveProductStock, getDiscountPercentageCents, getEffectivePriceRangeCents, getStockStatus, matchesCatalogSearch, PRODUCT_SLUG_MAX_LENGTH, slugifyText, type ProductCategoryAssignmentDto, type ProductDetailDto, type ProductDetailVariantDto, type ProductListCategorySummaryDto, type ProductListFilterParams, type ProductListItemDto, type ProductListKpiDto, type ProductListVariantSummaryDto, type ProductSortColumn, type ProductSortDirection, type ProductStatus } from '@sagrada-familia/contracts';
+
+export { computeEffectiveProductStock };
 
 export interface LoadedVariantAttributeRow {
   variantId: number;
@@ -82,29 +84,6 @@ const STATUS_SORT_ORDER: Record<ProductStatus, number> = {
   archived: 2
 };
 
-export function computeEffectiveProductStock(
-  hasVariants: boolean,
-  variants: readonly { stock: number | null; isActive: boolean }[],
-  fallbackStock: number | null
-): number | null {
-  if ( !hasVariants || variants.length === 0 ) {
-    return fallbackStock === null ? null : Math.max( 0, Math.round( fallbackStock ) );
-  }
-
-  const activeVariants = variants.filter( ( variant ) => variant.isActive );
-  if ( activeVariants.length === 0 ) {
-    return variants.every( ( variant ) => variant.stock === null ) ? null : 0;
-  }
-
-  if ( activeVariants.every( ( variant ) => variant.stock === null ) ) {
-    return null;
-  }
-
-  return activeVariants.reduce( ( total, variant ) => {
-    return total + Math.max( 0, Math.round( variant.stock ?? 0 ) );
-  }, 0 );
-}
-
 export function resolveLowestVariantPricing(
   variants: readonly { priceCents: number; compareAtPriceCents: number | null; isActive: boolean }[],
   fallbackPriceCents = 0
@@ -127,43 +106,6 @@ export function resolveLowestVariantPricing(
   return {
     priceCents: lowest.priceCents,
     compareAtPriceCents
-  };
-}
-
-function getEffectivePriceRangeCents( record: Pick<LoadedProductListRecord, 'hasVariants' | 'variants' | 'priceCents'> ): {
-  minCents: number;
-  maxCents: number;
-  hasRange: boolean;
-} {
-  if ( !record.hasVariants ) {
-    return {
-      minCents: record.priceCents,
-      maxCents: record.priceCents,
-      hasRange: false
-    };
-  }
-
-  const activeVariants = record.variants.filter( ( item ) => item.isActive );
-  const pool = activeVariants.length > 0 ? activeVariants : record.variants;
-  const validPrices = pool
-    .map( ( item ) => item.priceCents )
-    .filter( ( price ) => price > 0 );
-
-  if ( validPrices.length === 0 ) {
-    return {
-      minCents: record.priceCents,
-      maxCents: record.priceCents,
-      hasRange: false
-    };
-  }
-
-  const minCents = Math.min( ...validPrices );
-  const maxCents = Math.max( ...validPrices );
-
-  return {
-    minCents,
-    maxCents,
-    hasRange: minCents !== maxCents
   };
 }
 
@@ -381,6 +323,165 @@ export function computeKpiStats( records: readonly LoadedProductListRecord[] ): 
     lowStock,
     outOfStock
   };
+}
+
+export interface LoadedProductDetailImageRow {
+  id: number;
+  url: string;
+  alt: string;
+  backgroundRemoved: boolean;
+  position: number;
+  variantId: number | null;
+}
+
+export interface LoadedProductDetailAttributeRow {
+  attributeId: number;
+  textValue: string | null;
+  textValues: readonly string[];
+  numericValue: number | null;
+  booleanValue: boolean | null;
+}
+
+export interface LoadedProductDetailRecord {
+  id: number;
+  name: string;
+  slug: string;
+  status: ProductStatus;
+  sku: string | null;
+  shortDescription: string;
+  longDescriptionHtml: string;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  priceCents: number;
+  compareAtPriceCents: number | null;
+  stock: number | null;
+  hasVariants: boolean;
+  lastVariantSeq: number;
+  createdAt: Date;
+  updatedAt: Date;
+  variants: LoadedProductVariantRow[];
+  images: LoadedProductDetailImageRow[];
+  categories: { categoryId: number; isPrimary: boolean }[];
+  subCategories: {
+    subCategoryId: number;
+    isPrimary: boolean;
+    subCategory: { categoryId: number } | null;
+  }[];
+  tags: { tagId: number }[];
+  attributeValues: LoadedProductDetailAttributeRow[];
+}
+
+export function toProductDetailDto( record: LoadedProductDetailRecord ): ProductDetailDto {
+  const subCategoryIdsByParentId = new Map<number, number[]>();
+  const primarySubIdByParentId = new Map<number, number>();
+
+  for ( const subLink of record.subCategories ) {
+    const parentId = subLink.subCategory?.categoryId;
+    if ( parentId === undefined ) {
+      continue;
+    }
+
+    const list = subCategoryIdsByParentId.get( parentId ) ?? [];
+    list.push( subLink.subCategoryId );
+    subCategoryIdsByParentId.set( parentId, list );
+
+    if ( subLink.isPrimary ) {
+      primarySubIdByParentId.set( parentId, subLink.subCategoryId );
+    }
+  }
+
+  const categories: ProductCategoryAssignmentDto[] = record.categories
+    .map( ( catLink ) => ( {
+      categoryId: catLink.categoryId,
+      isPrimary: catLink.isPrimary,
+      subCategoryIds: subCategoryIdsByParentId.get( catLink.categoryId ) ?? [],
+      primarySubCategoryId: catLink.isPrimary
+        ? ( primarySubIdByParentId.get( catLink.categoryId ) ?? null )
+        : null
+    } ) )
+    .sort( ( a, b ) => {
+      if ( a.isPrimary !== b.isPrimary ) {
+        return a.isPrimary ? -1 : 1;
+      }
+      return a.categoryId - b.categoryId;
+    } );
+
+  const variants: ProductDetailVariantDto[] = record.variants.map( ( variant ) => ( {
+    id: variant.id,
+    sku: variant.sku,
+    name: variant.name,
+    optionSummary: formatVariantOptionSummary( variant ),
+    priceCents: variant.priceCents,
+    compareAtPriceCents: variant.compareAtPriceCents,
+    stock: variant.stock,
+    isActive: variant.isActive,
+    attributeValues: variant.attributeValues
+      .filter( ( av ) => av.attribute !== null )
+      .map( ( av ) => ( {
+        attributeId: av.attribute!.id,
+        textValue: av.textValue,
+        numericValue: av.numericValue,
+        booleanValue: av.booleanValue
+      } ) )
+  } ) );
+
+  return {
+    id: record.id,
+    name: record.name,
+    slug: record.slug,
+    status: record.status,
+    sku: record.hasVariants ? null : record.sku,
+    shortDescription: record.shortDescription,
+    longDescriptionHtml: record.longDescriptionHtml,
+    seoTitle: record.seoTitle,
+    seoDescription: record.seoDescription,
+    priceCents: record.priceCents,
+    compareAtPriceCents: record.compareAtPriceCents,
+    stock: record.stock,
+    hasVariants: record.hasVariants,
+    lastVariantSeq: record.lastVariantSeq,
+    images: record.images.map( ( img ) => ( {
+      id: img.id,
+      url: img.url,
+      alt: img.alt,
+      backgroundRemoved: img.backgroundRemoved,
+      position: img.position,
+      variantId: img.variantId
+    } ) ),
+    categories,
+    tagIds: record.tags.map( ( tag ) => tag.tagId ),
+    attributeValues: record.attributeValues.map( ( av ) => ( {
+      attributeId: av.attributeId,
+      textValue: av.textValue,
+      textValues: [ ...av.textValues ],
+      numericValue: av.numericValue,
+      booleanValue: av.booleanValue
+    } ) ),
+    variants,
+    createdAt: record.createdAt.toISOString(),
+    updatedAt: record.updatedAt.toISOString()
+  };
+}
+
+export function buildUniqueProductSlug( rawBase: string, usedSlugs: ReadonlySet<string> ): string {
+  const cleanBase = slugifyText( rawBase ).slice( 0, PRODUCT_SLUG_MAX_LENGTH ).replace( /-+$/, '' ) || 'produto';
+  if ( !usedSlugs.has( cleanBase ) ) {
+    return cleanBase;
+  }
+
+  let counter = 2;
+  const makeCandidate = ( suffix: string ) => {
+    const maxBase = Math.max( 1, PRODUCT_SLUG_MAX_LENGTH - suffix.length );
+    return `${ cleanBase.slice( 0, maxBase ).replace( /-+$/, '' ) }${ suffix }`;
+  };
+
+  let candidate = makeCandidate( `-${ counter }` );
+  while ( usedSlugs.has( candidate ) ) {
+    counter += 1;
+    candidate = makeCandidate( `-${ counter }` );
+  }
+
+  return candidate;
 }
 
 export function toProductListItemDto( record: LoadedProductListRecord ): ProductListItemDto {

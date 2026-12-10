@@ -24,7 +24,22 @@ export const PRODUCT_LOW_STOCK_THRESHOLD = 5;
 export const PRODUCT_PIX_DISCOUNT_RATE = 0.05;
 export const PRODUCT_MAX_PRICE_CENTS = 2_147_483_647;
 export const PRODUCT_NAME_MAX_LENGTH = 120;
+export const PRODUCT_SLUG_MAX_LENGTH = 120;
+export const PRODUCT_SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const PRODUCT_SHORT_DESCRIPTION_MAX_LENGTH = 500;
+export const PRODUCT_LONG_DESCRIPTION_MAX_LENGTH = 50_000;
+export const PRODUCT_SEO_TITLE_MAX_LENGTH = 160;
+export const PRODUCT_SEO_DESCRIPTION_MAX_LENGTH = 320;
+export const PRODUCT_VARIANT_NAME_MAX_LENGTH = 120;
 export const PRODUCT_SKU_MAX_LENGTH = 64;
+
+export function formatSimpleProductSku( productId: number ): string {
+  return `SF-${ String( productId ).padStart( 4, '0' ) }`;
+}
+
+export function formatVariantProductSku( productId: number, variantSeq: number ): string {
+  return `${ formatSimpleProductSku( productId ) }-${ String( variantSeq ).padStart( 2, '0' ) }`;
+}
 
 // List Response DTOs
 export interface ProductListSubCategorySummaryDto {
@@ -128,7 +143,6 @@ export type ProductBulkSelection =
 
 export interface QuickUpdateProductRequest {
   name: string;
-  sku?: string | null;
   categoryId: number;
   subCategoryId: number | null;
   priceCents?: number;
@@ -173,6 +187,123 @@ export interface BulkUpdateProductCategoryRequest {
 export interface BulkDeleteProductsRequest {
   selection: ProductBulkSelection;
 }
+
+// Product Detail & Editor DTOs
+export interface ProductDetailImageDto {
+  id: number;
+  url: string;
+  alt: string;
+  backgroundRemoved: boolean;
+  position: number;
+  variantId: number | null;
+}
+
+export interface ProductCategoryAssignmentDto {
+  categoryId: number;
+  isPrimary: boolean;
+  subCategoryIds: number[];
+  primarySubCategoryId: number | null;
+}
+
+export interface ProductDetailAttributeValueDto {
+  attributeId: number;
+  textValue: string | null;
+  textValues: string[];
+  numericValue: number | null;
+  booleanValue: boolean | null;
+}
+
+export interface ProductDetailVariantAttributeValueDto {
+  attributeId: number;
+  textValue: string | null;
+  numericValue: number | null;
+  booleanValue: boolean | null;
+}
+
+export interface ProductDetailVariantDto {
+  id: number;
+  sku: string;
+  name: string | null;
+  optionSummary: string;
+  priceCents: number;
+  compareAtPriceCents: number | null;
+  stock: number | null;
+  isActive: boolean;
+  attributeValues: ProductDetailVariantAttributeValueDto[];
+}
+
+export interface ProductDetailDto {
+  id: number;
+  name: string;
+  slug: string;
+  status: ProductStatus;
+  sku: string | null;
+  shortDescription: string;
+  longDescriptionHtml: string;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  priceCents: number;
+  compareAtPriceCents: number | null;
+  stock: number | null;
+  hasVariants: boolean;
+  lastVariantSeq: number;
+  images: ProductDetailImageDto[];
+  categories: ProductCategoryAssignmentDto[];
+  tagIds: number[];
+  attributeValues: ProductDetailAttributeValueDto[];
+  variants: ProductDetailVariantDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductAvailabilityQueryParams {
+  slug?: string;
+  excludeProductId?: number;
+}
+
+export interface ProductAvailabilityResponseDto {
+  slugAvailable?: boolean;
+}
+
+export interface ProductAttributeValueInput {
+  attributeId: number;
+  textValue?: string | null;
+  textValues?: string[];
+  numericValue?: number | null;
+  booleanValue?: boolean | null;
+}
+
+export interface ProductVariantInput {
+  id?: number;
+  name: string | null;
+  priceCents: number;
+  compareAtPriceCents: number | null;
+  stock: number | null;
+  isActive: boolean;
+  attributeId: number;
+  optionValue: string;
+}
+
+export interface SaveProductRequest {
+  name: string;
+  slug: string | null;
+  status: ProductStatus;
+  shortDescription: string;
+  longDescriptionHtml: string;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  priceCents: number;
+  compareAtPriceCents: number | null;
+  stock: number | null;
+  hasVariants: boolean;
+  categories: ProductCategoryAssignmentDto[];
+  tagIds: number[];
+  attributeValues: ProductAttributeValueInput[];
+  variants: ProductVariantInput[];
+}
+
+export type CreateProductRequest = SaveProductRequest;
+export type UpdateProductRequest = SaveProductRequest;
 
 function clampCents( value: number ): number {
   return Math.max( 1, Math.round( value ) );
@@ -276,4 +407,66 @@ export function calculateNextStock(
     case 'untracked':
       return null;
   }
+}
+
+export function computeEffectiveProductStock(
+  hasVariants: boolean,
+  variants: readonly { stock: number | null; isActive: boolean }[],
+  fallbackStock: number | null
+): number | null {
+  if ( !hasVariants || variants.length === 0 ) {
+    return fallbackStock === null ? null : Math.max( 0, Math.round( fallbackStock ) );
+  }
+
+  const activeVariants = variants.filter( ( variant ) => variant.isActive );
+  if ( activeVariants.length === 0 ) {
+    return variants.every( ( variant ) => variant.stock === null ) ? null : 0;
+  }
+
+  if ( activeVariants.every( ( variant ) => variant.stock === null ) ) {
+    return null;
+  }
+
+  return activeVariants.reduce( ( total, variant ) => {
+    return total + Math.max( 0, Math.round( variant.stock ?? 0 ) );
+  }, 0 );
+}
+
+export function getEffectivePriceRangeCents( product: {
+  hasVariants: boolean;
+  variants: readonly { priceCents: number | null; isActive: boolean }[];
+  priceCents: number | null;
+} ): { minCents: number; maxCents: number; hasRange: boolean } {
+  if ( !product.hasVariants ) {
+    const simplePrice = product.priceCents ?? 0;
+    return {
+      minCents: simplePrice,
+      maxCents: simplePrice,
+      hasRange: false
+    };
+  }
+
+  const activeVariants = product.variants.filter( ( item ) => item.isActive );
+  const pool = activeVariants.length > 0 ? activeVariants : product.variants;
+  const validPrices = pool
+    .map( ( item ) => item.priceCents )
+    .filter( ( price ): price is number => price !== null && price > 0 );
+
+  if ( validPrices.length === 0 ) {
+    const fallbackPrice = product.priceCents ?? 0;
+    return {
+      minCents: fallbackPrice,
+      maxCents: fallbackPrice,
+      hasRange: false
+    };
+  }
+
+  const minCents = Math.min( ...validPrices );
+  const maxCents = Math.max( ...validPrices );
+
+  return {
+    minCents,
+    maxCents,
+    hasRange: minCents !== maxCents
+  };
 }

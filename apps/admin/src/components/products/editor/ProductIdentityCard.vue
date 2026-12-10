@@ -58,9 +58,14 @@
             Slug (URL amigável)
           </Label>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <Badge variant="outline" class="rounded-full px-2 py-0 text-[10px] font-semibold" :class="isSlugManual ? 'border-gold-light bg-surface text-foreground' : 'border-emerald-600/30 bg-emerald-500/10 text-emerald-800'">
               {{ isSlugManual ? 'Editado manualmente' : 'Gerado automaticamente' }}
+            </Badge>
+
+            <Badge variant="outline" class="rounded-full px-2 py-0 text-[10px] font-semibold" v-if="slugAvailability === 'checking' || slugAvailability === 'available' || slugAvailability === 'taken'" :class="slugAvailability === 'taken' ? 'border-destructive/40 bg-destructive/10 text-destructive' : slugAvailability === 'available' ? 'border-emerald-600/30 bg-emerald-500/10 text-emerald-800' : 'border-gold-light/60 bg-surface text-muted-foreground'">
+              <Loader2 class="size-2.5 animate-spin" aria-hidden="true" v-if="slugAvailability === 'checking'" />
+              <span>{{ slugAvailability === 'checking' ? 'Verificando...' : slugAvailability === 'available' ? 'Disponível' : 'Já em uso' }}</span>
             </Badge>
 
             <button type="button" class="inline-flex items-center gap-1 text-xs font-semibold text-gold-dark hover:text-primary transition-colors cursor-pointer" v-if="isSlugManual" @click="emit( 'regenerateSlug' )">
@@ -74,7 +79,7 @@
           </div>
         </div>
 
-        <InputGroup class="h-10" :class="errors.slug ? 'border-destructive focus-within:ring-destructive/30' : ''">
+        <InputGroup class="h-10" :class="errors.slug || slugAvailability === 'taken' ? 'border-destructive focus-within:ring-destructive/30' : ''">
           <InputGroupAddon align="inline-start" class="hidden sm:flex">
             <InputGroupText class="font-mono text-xs text-muted-foreground">
               sagradafamilia.com.br/p/
@@ -84,8 +89,8 @@
           <InputGroupInput id="product-slug" type="text" placeholder="imagem-sagrada-familia-resina-30cm" class="font-mono text-xs sm:text-sm" :maxlength="PRODUCT_SLUG_MAX_LENGTH" :model-value="slug" @update:model-value="emit( 'update:slugManual', $event.slice( 0, PRODUCT_SLUG_MAX_LENGTH ) )" />
         </InputGroup>
 
-        <p class="text-xs font-medium text-destructive" v-if="errors.slug">
-          {{ errors.slug }}
+        <p class="text-xs font-medium text-destructive" v-if="errors.slug || slugAvailability === 'taken'">
+          {{ errors.slug || 'Este slug já está sendo usado por outro produto.' }}
         </p>
       </div>
 
@@ -101,7 +106,11 @@
           </span>
         </div>
 
-        <Textarea id="product-short-description" rows="3" placeholder="Resumo breve exibido logo abaixo do título na página do produto." v-model="shortDescription" />
+        <Textarea id="product-short-description" rows="3" placeholder="Resumo breve exibido logo abaixo do título na página do produto." :maxlength="PRODUCT_SHORT_DESCRIPTION_MAX_LENGTH" :class="errors.shortDescription ? 'border-destructive focus-visible:ring-destructive/30' : ''" v-model="shortDescription" />
+
+        <p class="text-xs font-medium text-destructive" v-if="errors.shortDescription">
+          {{ errors.shortDescription }}
+        </p>
       </div>
 
       <!-- Long Description (TipTap) -->
@@ -117,7 +126,8 @@
 </template>
 
 <script setup lang="ts">
-  import { FileText, RotateCcw, Sparkles } from '@lucide/vue';
+  import { FileText, Loader2, RotateCcw, Sparkles } from '@lucide/vue';
+  import { PRODUCT_NAME_MAX_LENGTH, PRODUCT_SHORT_DESCRIPTION_MAX_LENGTH, PRODUCT_SLUG_MAX_LENGTH } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
   import { Card, CardContent, CardHeader, CardTitle } from '@sagrada-familia/ui/card';
@@ -127,12 +137,13 @@
   import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
   import { Textarea } from '@/components/ui/textarea';
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-  import { PRODUCT_NAME_MAX_LENGTH, PRODUCT_SLUG_MAX_LENGTH } from '@/composables/useProductEditor';
+  import type { AvailabilityState } from '@/lib/product-editor';
 
   defineProps<{
     name: string;
     slug: string;
     isSlugManual: boolean;
+    slugAvailability?: AvailabilityState;
     errors: Record<string, string>;
   }>();
 

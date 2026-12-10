@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'79922ea8a3e6cfc9760136689a92e318842ec1994524dc1c08578631c26641a0'>;
+  StorageHashBase<'33cc50f8760632bc28190ae3971d2ac824fcb9c0fb06f36067c14d599aa1a117'>;
 export type ExecutionHash =
   ExecutionHashBase<'ce5208cf88d08903cdf0bbbde260018e51f4c3ecd0676f28e20b1bca93b5b763'>;
 export type ProfileHash =
@@ -377,6 +377,7 @@ export namespace Models {
     createdAt: FieldOutputTypes['public']['Product']['createdAt'];
     hasVariants: FieldOutputTypes['public']['Product']['hasVariants'];
     id: FieldOutputTypes['public']['Product']['id'];
+    lastVariantSeq: FieldOutputTypes['public']['Product']['lastVariantSeq'];
     longDescriptionHtml: FieldOutputTypes['public']['Product']['longDescriptionHtml'];
     name: FieldOutputTypes['public']['Product']['name'];
     priceCents: FieldOutputTypes['public']['Product']['priceCents'];
@@ -683,6 +684,16 @@ type ContractBase = Omit<
                   readonly default: {
                     readonly kind: 'function';
                     readonly expression: 'autoincrement()';
+                  };
+                  readonly many: false;
+                };
+                readonly lastVariantSeq: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
                   };
                   readonly many: false;
                 };
@@ -1739,6 +1750,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly lastVariantSeq: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly longDescriptionHtml: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -1864,6 +1879,7 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly hasVariants: { readonly column: 'hasVariants' };
                 readonly id: { readonly column: 'id' };
+                readonly lastVariantSeq: { readonly column: 'lastVariantSeq' };
                 readonly longDescriptionHtml: { readonly column: 'longDescriptionHtml' };
                 readonly name: { readonly column: 'name' };
                 readonly priceCents: { readonly column: 'priceCents' };

@@ -148,12 +148,12 @@
   import { Badge } from '@sagrada-familia/ui/badge';
   import ProductImageCropDialog, { type CropQueueItem, type CroppedImageResult } from '@/components/products/editor/ProductImageCropDialog.vue';
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-  import type { ProductImageItem } from '@/data/products';
+  import type { ProductEditorImageItem } from '@/lib/product-editor';
 
   const props = withDefaults( defineProps<{
-    images: ProductImageItem[];
+    images: ProductEditorImageItem[];
     productName: string;
-    targetVariantId?: string | null;
+    targetVariantKey?: string | null;
     prependNewUploads?: boolean;
     coverBadgeLabel?: string;
     setAsCoverLabel?: string;
@@ -165,7 +165,7 @@
     compact?: boolean;
     error?: string;
   }>(), {
-    targetVariantId: null,
+    targetVariantKey: null,
     prependNewUploads: false,
     coverBadgeLabel: 'Capa',
     setAsCoverLabel: 'Definir como capa',
@@ -179,7 +179,7 @@
   } );
 
   const emit = defineEmits<{
-    'update:images': [ images: ProductImageItem[] ];
+    'update:images': [ images: ProductEditorImageItem[] ];
   }>();
 
   const fileInputRef = ref<HTMLInputElement | null>( null );
@@ -232,7 +232,7 @@
         sourceUrl: objectUrl,
         fileName: file.name,
         backgroundRemoved: false,
-        targetVariantId: props.targetVariantId ?? null
+        targetVariantId: props.targetVariantKey ?? null
       };
     } );
 
@@ -285,7 +285,7 @@
     }
   };
 
-  const openRecropForImage = ( image: ProductImageItem ) => {
+  const openRecropForImage = ( image: ProductEditorImageItem ) => {
     revokePendingObjectUrls();
     cropQueue.value = [
       {
@@ -294,7 +294,7 @@
         fileName: image.alt || props.productName || 'imagem-produto',
         backgroundRemoved: image.backgroundRemoved,
         existingImageId: image.id,
-        targetVariantId: image.variantId
+        targetVariantId: image.variantKey
       }
     ];
     cropDialogOpen.value = true;
@@ -302,7 +302,7 @@
 
   const handleCropComplete = ( results: CroppedImageResult[] ) => {
     let nextImages = [ ...props.images ];
-    const createdImages: ProductImageItem[] = [];
+    const createdImages: ProductEditorImageItem[] = [];
 
     for ( const [ index, result ] of results.entries() ) {
       if ( result.existingImageId ) {
@@ -319,7 +319,7 @@
         url: result.url,
         alt: props.productName.trim() || result.alt,
         backgroundRemoved: result.backgroundRemoved,
-        variantId: result.targetVariantId ?? props.targetVariantId ?? null
+        variantKey: result.targetVariantId ?? props.targetVariantKey ?? null
       } );
     }
 

@@ -92,6 +92,7 @@ model Product {
   compareAtPriceCents Int?
   stock               Int?
   hasVariants         Boolean                  @default(false)
+  lastVariantSeq      Int                      @default(0)
   createdAt           DateTime                 @default(now())
   updatedAt           DateTime                 @onCreate(now()) @onUpdate(now())
   variants            ProductVariant[]

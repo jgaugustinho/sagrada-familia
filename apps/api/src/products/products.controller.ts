@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
-import type { BulkDeleteProductsRequest, BulkProductsMutationResultDto, BulkUpdateProductCategoryRequest, BulkUpdateProductPriceRequest, BulkUpdateProductPromotionRequest, BulkUpdateProductStatusRequest, BulkUpdateProductStockRequest, ProductListItemDto, ProductListResponseDto, QuickUpdateProductRequest, UpdateProductStatusRequest } from '@sagrada-familia/contracts';
-import { bulkDeleteProductsSchema, bulkUpdateProductCategorySchema, bulkUpdateProductPriceSchema, bulkUpdateProductPromotionSchema, bulkUpdateProductStatusSchema, bulkUpdateProductStockSchema, positiveIntIdSchema, productListQuerySchema, quickUpdateProductSchema, updateProductStatusSchema, type ProductListQueryInput } from './products.schemas.js';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import type { BulkDeleteProductsRequest, BulkProductsMutationResultDto, BulkUpdateProductCategoryRequest, BulkUpdateProductPriceRequest, BulkUpdateProductPromotionRequest, BulkUpdateProductStatusRequest, BulkUpdateProductStockRequest, CreateProductRequest, ProductAvailabilityResponseDto, ProductDetailDto, ProductListItemDto, ProductListResponseDto, QuickUpdateProductRequest, UpdateProductRequest, UpdateProductStatusRequest } from '@sagrada-familia/contracts';
+import { bulkDeleteProductsSchema, bulkUpdateProductCategorySchema, bulkUpdateProductPriceSchema, bulkUpdateProductPromotionSchema, bulkUpdateProductStatusSchema, bulkUpdateProductStockSchema, checkAvailabilityQuerySchema, positiveIntIdSchema, productListQuerySchema, quickUpdateProductSchema, saveProductSchema, updateProductStatusSchema, type CheckAvailabilityQueryInput, type ProductListQueryInput } from './products.schemas.js';
 import { ProductsService } from './products.service.js';
 
 @Controller( 'products' )
@@ -15,6 +15,36 @@ export class ProductsController {
   }
 
   // Static routes declared before dynamic :id routes (Express 5 route precedence).
+  @Get( 'check-availability' )
+  checkAvailability(
+    @Query( { schema: checkAvailabilityQuerySchema } ) query: CheckAvailabilityQueryInput
+  ): Promise<ProductAvailabilityResponseDto> {
+    return this.products.checkAvailability( query );
+  }
+
+  @Get( ':id' )
+  findOne(
+    @Param( 'id', { schema: positiveIntIdSchema } ) id: number
+  ): Promise<ProductDetailDto> {
+    return this.products.findOne( id );
+  }
+
+  @Post()
+  @HttpCode( 201 )
+  create(
+    @Body( { schema: saveProductSchema } ) body: CreateProductRequest
+  ): Promise<ProductDetailDto> {
+    return this.products.createProduct( body );
+  }
+
+  @Put( ':id' )
+  update(
+    @Param( 'id', { schema: positiveIntIdSchema } ) id: number,
+    @Body( { schema: saveProductSchema } ) body: UpdateProductRequest
+  ): Promise<ProductDetailDto> {
+    return this.products.updateProduct( id, body );
+  }
+
   @Post( 'bulk-status' )
   @HttpCode( 200 )
   bulkUpdateStatus(

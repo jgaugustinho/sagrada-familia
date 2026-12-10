@@ -28,3 +28,36 @@ export function registerUnauthorizedHandler( onUnauthorized: () => void ): void 
     }
   );
 }
+
+export interface ExtractedApiErrorInfo {
+  status?: number;
+  message: string;
+  field?: string;
+  conflictedSku?: string;
+}
+
+export function extractApiErrorInfo( error: unknown, fallback: string ): ExtractedApiErrorInfo {
+  if ( axios.isAxiosError( error ) ) {
+    const data = error.response?.data as {
+      message?: string | string[];
+      field?: string;
+      conflictedSku?: string;
+    } | undefined;
+
+    let message = fallback;
+    if ( Array.isArray( data?.message ) && data.message.length > 0 ) {
+      message = data.message[ 0 ] ?? fallback;
+    } else if ( typeof data?.message === 'string' && data.message.trim().length > 0 ) {
+      message = data.message;
+    }
+
+    return {
+      status: error.response?.status,
+      message,
+      field: data?.field,
+      conflictedSku: data?.conflictedSku
+    };
+  }
+
+  return { message: fallback };
+}

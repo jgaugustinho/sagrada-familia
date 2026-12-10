@@ -39,10 +39,10 @@
       </div>
 
       <p class="text-xs text-muted-foreground" v-else>
-        Use tags para devoções (ex.: São Bento) ou sazonalidade (ex.: Natal).
+        Use tags para devoções (ex.: São Bento), sacramentos (ex.: Batismo) ou sazonalidade (ex.: Natal).
       </p>
 
-      <!-- Autocomplete + Inline Tag Creator (Portal Popover) -->
+      <!-- Tag Search Autocomplete (Portal Popover) -->
       <Popover :open="isDropdownOpen" @update:open="isDropdownOpen = $event">
         <PopoverAnchor :as-child="true">
           <div ref="anchorRef">
@@ -51,7 +51,7 @@
                 <Tag class="size-3.5" aria-hidden="true" />
               </InputGroupAddon>
 
-              <InputGroupInput type="text" aria-label="Buscar ou criar tag" placeholder="Buscar ou criar tag (ex.: Natal, São José)..." class="text-xs sm:text-sm" :model-value="query" @update:model-value="handleQueryInput" @focus="openDropdown" @click="openDropdown" @keydown.enter.prevent="handleEnterKey" @keydown.escape="isDropdownOpen = false" />
+              <InputGroupInput type="text" aria-label="Buscar tag" placeholder="Buscar tag (ex.: Natal, São José)..." class="text-xs sm:text-sm" :model-value="query" @update:model-value="handleQueryInput" @focus="openDropdown" @click="openDropdown" @keydown.enter.prevent="handleEnterKey" @keydown.escape="isDropdownOpen = false" />
 
               <InputGroupAddon align="inline-end" v-if="query.trim().length > 0">
                 <InputGroupButton aria-label="Limpar texto da tag" @click="query = ''">
@@ -63,12 +63,6 @@
         </PopoverAnchor>
 
         <PopoverContent position-strategy="fixed" align="start" class="!w-[var(--reka-popover-trigger-width)] max-h-64 overflow-y-auto p-1.5 space-y-1.5" :disable-animation="true" :side-offset="6" :collision-padding="16" @open-auto-focus.prevent @close-auto-focus.prevent @interact-outside="handleInteractOutside">
-          <!-- Create New Tag Action -->
-          <button type="button" class="w-full flex items-center gap-2 rounded-lg bg-primary/10 px-2.5 py-2 text-left text-xs font-semibold text-gold-dark hover:bg-primary/20 transition-colors cursor-pointer" v-if="canCreateInline" @click="handleCreateInlineTag">
-            <Plus class="size-3.5 shrink-0" aria-hidden="true" />
-            <span class="truncate">Criar tag "{{ query.trim() }}"</span>
-          </button>
-
           <!-- Grouped Suggestions -->
           <template v-for="group in groupedSuggestions" :key="group.group">
             <div class="space-y-0.5">
@@ -83,9 +77,16 @@
             </div>
           </template>
 
-          <p class="px-2.5 py-2 text-xs text-muted-foreground text-center" v-if="!canCreateInline && groupedSuggestions.length === 0">
-            Todas as tags correspondentes já foram adicionadas.
-          </p>
+          <div class="px-2.5 py-2 text-center space-y-1.5" v-if="groupedSuggestions.length === 0">
+            <p class="text-xs text-muted-foreground">
+              {{ query.trim() ? 'Nenhuma tag disponível corresponde à busca.' : 'Todas as tags cadastradas já foram adicionadas.' }}
+            </p>
+
+            <RouterLink class="inline-flex items-center gap-1 text-xs font-semibold text-gold-dark hover:text-primary transition-colors" :to="{ name: 'tags' }">
+              <span>Gerenciar tags no catálogo</span>
+              <ExternalLink class="size-3" aria-hidden="true" />
+            </RouterLink>
+          </div>
         </PopoverContent>
       </Popover>
     </CardContent>
@@ -94,73 +95,71 @@
 
 <script setup lang="ts">
   import { computed, ref } from 'vue';
-  import { ChevronDown, Plus, Tag, Tags, X } from '@lucide/vue';
+  import { ChevronDown, ExternalLink, Plus, Tag, Tags, X } from '@lucide/vue';
+  import { RouterLink } from 'vue-router';
+  import { matchesCatalogSearch, type TagDto } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Card, CardContent, CardTitle } from '@sagrada-familia/ui/card';
   import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
   import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
-  import { useCatalogStore } from '@/composables/useCatalogStore';
   import { usePersistedState } from '@/composables/usePersistedState';
-  import { normalizeSearchText, slugifyText, TAG_GROUP_LABELS, type CatalogTag, type CatalogTagGroup } from '@/data/catalog-taxonomy';
+  import { findExactCatalogItem } from '@/lib/product-editor';
+  import { TAG_GROUP_OPTIONS } from '@/lib/tag-groups';
 
   const props = defineProps<{
-    tagIds: string[];
+    availableTags: TagDto[];
+    tagIds: number[];
   }>();
 
   const emit = defineEmits<{
-    'update:tagIds': [ tagIds: string[] ];
+    'update:tagIds': [ tagIds: number[] ];
   }>();
-
-  const { tags, getTagById, createTag } = useCatalogStore();
 
   const isOpen = usePersistedState<boolean>( 'sf_admin_card_tags_open', true );
   const anchorRef = ref<HTMLElement | null>( null );
   const query = ref<string>( '' );
   const isDropdownOpen = ref<boolean>( false );
 
-  const selectedTags = computed<CatalogTag[]>( () => {
-    return props.tagIds
-      .map( ( id ) => getTagById( id ) )
-      .filter( ( tag ): tag is CatalogTag => tag !== undefined );
+  const tagById = computed<Map<number, TagDto>>( () => {
+    return new Map( props.availableTags.map( ( tag ) => [ tag.id, tag ] ) );
   } );
 
-  const availableTags = computed<CatalogTag[]>( () => {
-    const selectedSet = new Set( props.tagIds );
-    const needle = normalizeSearchText( query.value );
+  const selectedTags = computed<TagDto[]>( () => {
+    return props.tagIds
+      .map( ( id ) => tagById.value.get( id ) )
+      .filter( ( tag ): tag is TagDto => tag !== undefined );
+  } );
 
-    return tags.value.filter( ( tag ) => {
+  const availableSuggestions = computed<TagDto[]>( () => {
+    const selectedSet = new Set( props.tagIds );
+    const trimmedQuery = query.value.trim();
+
+    return props.availableTags.filter( ( tag ) => {
       if ( selectedSet.has( tag.id ) ) {
         return false;
       }
 
-      return !needle || normalizeSearchText( tag.name ).includes( needle );
+      if ( !trimmedQuery ) {
+        return true;
+      }
+
+      return matchesCatalogSearch( tag.name, trimmedQuery )
+        || tag.aliases.some( ( alias ) => matchesCatalogSearch( alias, trimmedQuery ) );
     } );
   } );
 
-  const groupOrder: CatalogTagGroup[] = [ 'seasonal', 'devotion', 'collection', 'custom' ];
-
   const groupedSuggestions = computed( () => {
-    return groupOrder
-      .map( ( groupKey ) => ( {
-        group: groupKey,
-        label: TAG_GROUP_LABELS[ groupKey ],
-        items: availableTags.value.filter( ( item ) => item.group === groupKey )
+    return TAG_GROUP_OPTIONS
+      .map( ( groupMeta ) => ( {
+        group: groupMeta.value,
+        label: groupMeta.label,
+        items: availableSuggestions.value.filter( ( item ) => item.group === groupMeta.value )
       } ) )
       .filter( ( entry ) => entry.items.length > 0 );
   } );
 
-  const exactExistingMatch = computed<CatalogTag | undefined>( () => {
-    const trimmed = query.value.trim();
-    if ( !trimmed ) {
-      return undefined;
-    }
-
-    const targetSlug = slugifyText( trimmed );
-    return tags.value.find( ( tag ) => tag.slug === targetSlug || normalizeSearchText( tag.name ) === normalizeSearchText( trimmed ) );
-  } );
-
-  const canCreateInline = computed<boolean>( () => {
-    return query.value.trim().length > 0 && !exactExistingMatch.value;
+  const exactExistingMatch = computed<TagDto | undefined>( () => {
+    return findExactCatalogItem( props.availableTags, query.value );
   } );
 
   const openDropdown = () => {
@@ -174,7 +173,7 @@
     openDropdown();
   };
 
-  const selectTag = ( tagId: string ) => {
+  const selectTag = ( tagId: number ) => {
     if ( !props.tagIds.includes( tagId ) ) {
       emit( 'update:tagIds', [ ...props.tagIds, tagId ] );
     }
@@ -183,26 +182,11 @@
     isDropdownOpen.value = false;
   };
 
-  const removeTag = ( tagId: string ) => {
+  const removeTag = ( tagId: number ) => {
     emit( 'update:tagIds', props.tagIds.filter( ( id ) => id !== tagId ) );
   };
 
-  const handleCreateInlineTag = () => {
-    const trimmed = query.value.trim();
-    if ( !trimmed ) {
-      return;
-    }
-
-    const tag = createTag( trimmed, 'custom' );
-    selectTag( tag.id );
-  };
-
   const handleEnterKey = () => {
-    if ( canCreateInline.value ) {
-      handleCreateInlineTag();
-      return;
-    }
-
     if ( exactExistingMatch.value && !props.tagIds.includes( exactExistingMatch.value.id ) ) {
       selectTag( exactExistingMatch.value.id );
     }

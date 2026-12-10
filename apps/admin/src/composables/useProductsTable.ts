@@ -19,7 +19,7 @@ export interface ActiveFilterChip {
 
 export type ProductMutationResult<T = void> =
   | { ok: true; data: T; refreshFailed: boolean }
-  | { ok: false; errorMessage: string; isSkuConflict?: boolean };
+  | { ok: false; errorMessage: string };
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -687,8 +687,7 @@ export const useProductsTable = () => {
   // Single-product mutations
   const runSingleMutation = async <T>(
     action: () => Promise<T>,
-    fallbackError: string,
-    options?: { mapConflictAsSku?: boolean }
+    fallbackError: string
   ): Promise<ProductMutationResult<T>> => {
     if ( isMutating.value ) {
       return { ok: false, errorMessage: 'Outra operação está em andamento.' };
@@ -703,13 +702,6 @@ export const useProductsTable = () => {
       const refreshed = await loadProducts();
       return { ok: true, data, refreshFailed: !refreshed };
     } catch ( error ) {
-      if ( options?.mapConflictAsSku && axios.isAxiosError( error ) && error.response?.status === 409 ) {
-        return {
-          ok: false,
-          errorMessage: 'Já existe outro produto ou variação com este SKU.',
-          isSkuConflict: true
-        };
-      }
       return { ok: false, errorMessage: extractApiErrorMessage( error, fallbackError ) };
     } finally {
       isMutating.value = false;
@@ -733,8 +725,7 @@ export const useProductsTable = () => {
   const quickUpdateProduct = ( id: number, payload: QuickUpdateProductRequest ) => {
     return runSingleMutation(
       () => quickUpdateProductApi( id, payload ),
-      'Não foi possível atualizar o produto.',
-      { mapConflictAsSku: true }
+      'Não foi possível atualizar o produto.'
     );
   };
 

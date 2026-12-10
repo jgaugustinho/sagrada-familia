@@ -1,4 +1,4 @@
-import type { BulkDeleteProductsRequest, BulkProductsMutationResultDto, BulkUpdateProductCategoryRequest, BulkUpdateProductPriceRequest, BulkUpdateProductPromotionRequest, BulkUpdateProductStatusRequest, BulkUpdateProductStockRequest, ProductListItemDto, ProductListQueryParams, ProductListResponseDto, QuickUpdateProductRequest, UpdateProductStatusRequest } from '@sagrada-familia/contracts';
+import type { BulkDeleteProductsRequest, BulkProductsMutationResultDto, BulkUpdateProductCategoryRequest, BulkUpdateProductPriceRequest, BulkUpdateProductPromotionRequest, BulkUpdateProductStatusRequest, BulkUpdateProductStockRequest, CreateProductRequest, ProductAvailabilityQueryParams, ProductAvailabilityResponseDto, ProductDetailDto, ProductListItemDto, ProductListQueryParams, ProductListResponseDto, QuickUpdateProductRequest, UpdateProductRequest, UpdateProductStatusRequest } from '@sagrada-familia/contracts';
 import { api } from '@/lib/api';
 
 export async function fetchProductsApi( params: ProductListQueryParams ): Promise<ProductListResponseDto> {
@@ -103,5 +103,36 @@ export async function bulkDeleteProductsApi(
   payload: BulkDeleteProductsRequest
 ): Promise<BulkProductsMutationResultDto> {
   const { data } = await api.post<BulkProductsMutationResultDto>( '/products/bulk-delete', payload );
+  return data;
+}
+
+export async function fetchProductByIdApi( id: number ): Promise<ProductDetailDto> {
+  const { data } = await api.get<ProductDetailDto>( `/products/${ id }` );
+  return data;
+}
+
+export async function createProductApi( payload: CreateProductRequest ): Promise<ProductDetailDto> {
+  const { data } = await api.post<ProductDetailDto>( '/products', payload );
+  return data;
+}
+
+export async function updateProductApi( id: number, payload: UpdateProductRequest ): Promise<ProductDetailDto> {
+  const { data } = await api.put<ProductDetailDto>( `/products/${ id }`, payload );
+  return data;
+}
+
+export async function checkProductAvailabilityApi(
+  params: ProductAvailabilityQueryParams
+): Promise<ProductAvailabilityResponseDto> {
+  const query: Record<string, string | number> = {};
+
+  if ( params.slug?.trim() ) {
+    query.slug = params.slug.trim();
+  }
+  if ( params.excludeProductId !== undefined ) {
+    query.excludeProductId = params.excludeProductId;
+  }
+
+  const { data } = await api.get<ProductAvailabilityResponseDto>( '/products/check-availability', { params: query } );
   return data;
 }

@@ -27,7 +27,7 @@
         </p>
 
         <div class="grid grid-cols-3 gap-2">
-          <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" v-for="option in statusOptions" :key="option.value" :aria-pressed="status === option.value" :class="status === option.value ? 'border-primary bg-surface text-gold-dark shadow-warm-sm' : 'border-gold-light/45 bg-background text-muted-foreground hover:text-foreground hover:bg-surface/55'" @click="emit( 'update:status', option.value )">
+          <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 disabled:cursor-not-allowed" v-for="option in statusOptions" :key="option.value" :disabled="isSaving || isDuplicating" :aria-pressed="status === option.value" :class="status === option.value ? 'border-primary bg-surface text-gold-dark shadow-warm-sm' : 'border-gold-light/45 bg-background text-muted-foreground hover:text-foreground hover:bg-surface/55'" @click="emit( 'update:status', option.value )">
             <span class="size-1.5 rounded-full shrink-0" aria-hidden="true" :class="option.dotClass" />
             <span>{{ option.value === 'active' ? 'Ativo' : option.label }}</span>
           </button>
@@ -71,14 +71,16 @@
 
       <!-- Unified Save & Duplicate Actions -->
       <div class="space-y-2.5 pt-1">
-        <Button type="button" class="w-full h-10 rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm btn-sheen cursor-pointer" :disabled="isPrimarySaveDisabled" @click="emit( 'save' )">
-          <component class="size-4" aria-hidden="true" :is="primaryButtonIcon" />
-          <span>{{ primaryButtonLabel }}</span>
+        <Button type="button" class="w-full h-10 rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm btn-sheen cursor-pointer" :disabled="isPrimarySaveDisabled || isSaving || isDuplicating" @click="emit( 'save' )">
+          <Loader2 class="size-4 animate-spin" aria-hidden="true" v-if="isSaving" />
+          <component class="size-4" aria-hidden="true" v-else :is="primaryButtonIcon" />
+          <span>{{ isSaving ? 'Salvando...' : primaryButtonLabel }}</span>
         </Button>
 
-        <Button type="button" variant="outline" class="w-full h-9 rounded-xl border-gold-light/55 bg-background text-foreground hover:bg-surface hover:text-gold-dark text-xs font-semibold cursor-pointer" :disabled="!canSaveDraft" @click="emit( 'duplicate' )">
-          <Copy class="size-3.5 text-gold-dark" aria-hidden="true" />
-          <span>Duplicar produto</span>
+        <Button type="button" variant="outline" class="w-full h-9 rounded-xl border-gold-light/55 bg-background text-foreground hover:bg-surface hover:text-gold-dark text-xs font-semibold cursor-pointer" v-if="isEditMode" :disabled="isSaving || isDuplicating" @click="emit( 'duplicate' )">
+          <Loader2 class="size-3.5 animate-spin text-gold-dark" aria-hidden="true" v-if="isDuplicating" />
+          <Copy class="size-3.5 text-gold-dark" aria-hidden="true" v-else />
+          <span>{{ isDuplicating ? 'Duplicando...' : 'Duplicar produto' }}</span>
         </Button>
       </div>
     </CardContent>
@@ -88,11 +90,12 @@
 <script setup lang="ts">
   import type { Component } from 'vue';
   import { computed } from 'vue';
-  import { Archive, BadgeCheck, CheckCircle2, CircleAlert, Copy, FileEdit, Save } from '@lucide/vue';
+  import { Archive, BadgeCheck, CheckCircle2, CircleAlert, Copy, FileEdit, Loader2, Save } from '@lucide/vue';
+  import type { ProductStatus } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
   import { Card, CardContent, CardHeader, CardTitle } from '@sagrada-familia/ui/card';
-  import { formatDateTime, getProductStatusMeta, PRODUCT_STATUS_META, type ProductStatus } from '@/data/products';
+  import { formatDateTime, getProductStatusMeta, PRODUCT_STATUS_META } from '@/lib/products';
 
   const props = defineProps<{
     status: ProductStatus;
@@ -100,6 +103,8 @@
     isEditMode: boolean;
     isDirty: boolean;
     canSaveDraft: boolean;
+    isSaving?: boolean;
+    isDuplicating?: boolean;
     validationErrors: Record<string, string>;
     createdAt?: string;
     updatedAt?: string;

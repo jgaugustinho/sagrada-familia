@@ -31,7 +31,7 @@
               </SheetTitle>
 
               <SheetDescription class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                <span class="font-mono" v-if="!product.hasVariants">{{ draftSku.trim() || product.sku }}</span>
+                <span class="font-mono" v-if="!product.hasVariants">{{ product.sku }}</span>
                 <span v-else>{{ product.variantCount }} {{ product.variantCount === 1 ? 'variação' : 'variações' }} &bull; SKU por variação</span>
                 <span aria-hidden="true" v-if="!product.hasVariants">&bull;</span>
                 <span v-if="!product.hasVariants">Produto simples</span>
@@ -56,26 +56,12 @@
           </div>
 
           <!-- Identification -->
-          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
-            <div class="space-y-1.5" :class="product.hasVariants ? 'sm:col-span-12' : 'sm:col-span-8'">
-              <Label for="quick-edit-name" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                Nome do produto
-              </Label>
+          <div class="space-y-1.5">
+            <Label for="quick-edit-name" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+              Nome do produto
+            </Label>
 
-              <Input id="quick-edit-name" type="text" class="h-10 rounded-xl border-gold-light/50 bg-background" placeholder="Ex.: Imagem Sagrada Família 30cm" :maxlength="PRODUCT_NAME_MAX_LENGTH" v-model="draftName" />
-            </div>
-
-            <div class="space-y-1.5 sm:col-span-4" v-if="!product.hasVariants">
-              <Label for="quick-edit-sku" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                SKU
-              </Label>
-
-              <Input id="quick-edit-sku" type="text" class="h-10 rounded-xl border-gold-light/50 bg-background font-mono text-xs sm:text-sm" placeholder="SF-IMG-001" :class="skuError ? 'border-destructive focus-visible:ring-destructive/40' : ''" :maxlength="PRODUCT_SKU_MAX_LENGTH" v-model="draftSku" />
-
-              <p class="text-[11px] font-medium text-destructive" v-if="skuError">
-                {{ skuError }}
-              </p>
-            </div>
+            <Input id="quick-edit-name" type="text" class="h-10 rounded-xl border-gold-light/50 bg-background" placeholder="Ex.: Imagem Sagrada Família 30cm" :maxlength="PRODUCT_NAME_MAX_LENGTH" v-model="draftName" />
           </div>
 
           <!-- Category & Subcategory -->
@@ -161,7 +147,7 @@
             </div>
 
             <p class="text-xs text-muted-foreground" v-if="product.hasVariants">
-              Para editar SKUs, preços individuais e estoque de cada variação, abra a <strong class="font-semibold text-foreground">Edição completa</strong>.
+              Para editar preços individuais e estoque de cada variação, abra a <strong class="font-semibold text-foreground">Edição completa</strong>.
             </p>
 
             <p class="text-xs font-medium text-amber-800" v-if="originalPriceError">
@@ -186,6 +172,11 @@
             <div class="flex items-center justify-between gap-3">
               <dt class="text-muted-foreground shrink-0">Slug</dt>
               <dd class="font-mono text-foreground truncate">{{ product.slug }}</dd>
+            </div>
+
+            <div class="flex items-center justify-between gap-3" v-if="!product.hasVariants && product.sku">
+              <dt class="text-muted-foreground shrink-0">SKU</dt>
+              <dd class="font-mono text-foreground truncate">{{ product.sku }}</dd>
             </div>
 
             <div class="flex items-center justify-between gap-3" v-if="product.hasVariants">
@@ -240,7 +231,7 @@
   import { computed, ref, watch } from 'vue';
   import { Copy, Package, Pencil, Tag, X } from '@lucide/vue';
   import { RouterLink } from 'vue-router';
-  import { PRODUCT_NAME_MAX_LENGTH, PRODUCT_SKU_MAX_LENGTH, type CategoryDto, type ProductListItemDto, type ProductStatus, type QuickUpdateProductRequest } from '@sagrada-familia/contracts';
+  import { PRODUCT_NAME_MAX_LENGTH, type CategoryDto, type ProductListItemDto, type ProductStatus, type QuickUpdateProductRequest } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
   import { Input } from '@sagrada-familia/ui/input';
@@ -258,18 +249,15 @@
     product: ProductListItemDto | null;
     categories: CategoryDto[];
     isSubmitting?: boolean;
-    skuError?: string | null;
   }>();
 
   const emit = defineEmits<{
     'update:open': [ value: boolean ];
     duplicate: [ product: ProductListItemDto ];
     save: [ productId: number, payload: QuickUpdateProductRequest ];
-    clearSkuError: [];
   }>();
 
   const draftName = ref<string>( '' );
-  const draftSku = ref<string>( '' );
   const draftCategoryValue = ref<string>( '' );
   const draftSubCategoryValue = ref<string>( NO_SUBCATEGORY_VALUE );
   const draftPriceCents = ref<number | null>( null );
@@ -285,7 +273,6 @@
     const summary = getPrimaryCategorySummary( product );
 
     draftName.value = product.name;
-    draftSku.value = product.sku ?? '';
     draftCategoryValue.value = summary.categoryId !== null ? String( summary.categoryId ) : '';
     draftSubCategoryValue.value = summary.subCategoryId !== null ? String( summary.subCategoryId ) : NO_SUBCATEGORY_VALUE;
     draftPriceCents.value = product.priceCents;
@@ -300,12 +287,6 @@
       syncFormFromProduct( currentProduct );
     }
   }, { immediate: true } );
-
-  watch( draftSku, () => {
-    if ( props.skuError ) {
-      emit( 'clearSkuError' );
-    }
-  } );
 
   const statusOptions = [
     PRODUCT_STATUS_META.active,
@@ -377,11 +358,8 @@
   } );
 
   const isValid = computed( () => {
-    const skuValid = props.product?.hasVariants ? true : draftSku.value.trim().length > 0;
-
     return (
       draftName.value.trim().length > 0
-      && skuValid
       && draftCategoryId.value !== null
       && isPriceValid.value
       && isStockValid.value
@@ -426,7 +404,6 @@
     }
 
     const primarySummary = getPrimaryCategorySummary( product );
-    const skuChanged = !product.hasVariants && draftSku.value.trim() !== ( product.sku ?? '' );
     const priceChanged = !product.hasVariants && (
       draftPriceCents.value !== product.priceCents
       || draftOriginalPriceCents.value !== ( product.compareAtPriceCents ?? null )
@@ -436,7 +413,6 @@
 
     return (
       draftName.value.trim() !== product.name
-      || skuChanged
       || draftCategoryId.value !== primarySummary.categoryId
       || draftSubCategoryId.value !== primarySummary.subCategoryId
       || priceChanged
@@ -460,7 +436,6 @@
     emit( 'save', props.product.id, {
       name: draftName.value.trim(),
       ...( props.product.hasVariants ? {} : {
-        sku: draftSku.value.trim(),
         priceCents: draftPriceCents.value ?? 0,
         compareAtPriceCents: draftOriginalPriceCents.value ?? null,
         stock: parsedStock.value === null ? null : Math.round( parsedStock.value )
