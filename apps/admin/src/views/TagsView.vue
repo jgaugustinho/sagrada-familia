@@ -57,7 +57,7 @@
     }
   };
 
-  const handleFieldUpdate = ( field: 'name' | 'slug' | 'group', value: string ) => {
+  const handleFieldUpdate = ( field: 'name' | 'slug' | 'group' | 'seoTitle' | 'seoDescription', value: string ) => {
     if ( field === 'group' ) {
       if ( TAG_GROUPS.includes( value as TagGroup ) ) {
         form.group = value as TagGroup;

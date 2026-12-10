@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'e17955c6a885c4505675eccfeb1651e2b341f784b2f368407422181d68b80f1a'>;
+  StorageHashBase<'79922ea8a3e6cfc9760136689a92e318842ec1994524dc1c08578631c26641a0'>;
 export type ExecutionHash =
   ExecutionHashBase<'ce5208cf88d08903cdf0bbbde260018e51f4c3ecd0676f28e20b1bca93b5b763'>;
 export type ProfileHash =
@@ -483,6 +483,8 @@ export namespace Models {
     group: FieldOutputTypes['public']['Tag']['group'];
     id: FieldOutputTypes['public']['Tag']['id'];
     name: FieldOutputTypes['public']['Tag']['name'];
+    seoDescription: FieldOutputTypes['public']['Tag']['seoDescription'];
+    seoTitle: FieldOutputTypes['public']['Tag']['seoTitle'];
     slug: FieldOutputTypes['public']['Tag']['slug'];
     products: public_ProductTag[];
     readonly [RelationKeys]?: 'products';
@@ -1449,6 +1451,18 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly seoDescription: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly seoTitle: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly slug: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -2378,6 +2392,14 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly seoDescription: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly seoTitle: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly slug: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -2404,6 +2426,8 @@ type ContractBase = Omit<
                 readonly group: { readonly column: 'group' };
                 readonly id: { readonly column: 'id' };
                 readonly name: { readonly column: 'name' };
+                readonly seoDescription: { readonly column: 'seoDescription' };
+                readonly seoTitle: { readonly column: 'seoTitle' };
                 readonly slug: { readonly column: 'slug' };
               };
             };

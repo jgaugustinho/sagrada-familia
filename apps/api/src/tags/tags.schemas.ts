@@ -1,7 +1,19 @@
-import { normalizeCatalogSearchText, TAG_ALIAS_MAX_LENGTH, TAG_ALIASES_MAX_COUNT, TAG_GROUPS, TAG_NAME_MAX_LENGTH, TAG_SLUG_MAX_LENGTH, TAG_SLUG_REGEX } from '@sagrada-familia/contracts';
+import { normalizeCatalogSearchText, TAG_ALIAS_MAX_LENGTH, TAG_ALIASES_MAX_COUNT, TAG_GROUPS, TAG_NAME_MAX_LENGTH, TAG_SEO_DESCRIPTION_MAX_LENGTH, TAG_SEO_TITLE_MAX_LENGTH, TAG_SLUG_MAX_LENGTH, TAG_SLUG_REGEX } from '@sagrada-familia/contracts';
 import { z } from 'zod';
 
 export const positiveIntIdSchema = z.coerce.number().int().positive();
+
+const createOptionalNullableTextSchema = ( maxLength: number ) => (
+  z
+    .string()
+    .trim()
+    .max( maxLength )
+    .nullish()
+    .transform( ( value ) => ( value && value.length > 0 ? value : null ) )
+);
+
+const tagSeoTitleSchema = createOptionalNullableTextSchema( TAG_SEO_TITLE_MAX_LENGTH );
+const tagSeoDescriptionSchema = createOptionalNullableTextSchema( TAG_SEO_DESCRIPTION_MAX_LENGTH );
 
 const tagNameSchema = z.string().trim().min( 1 ).max( TAG_NAME_MAX_LENGTH );
 
@@ -40,7 +52,9 @@ export const createTagSchema = z.object( {
   name: tagNameSchema,
   slug: tagSlugSchema,
   group: tagGroupSchema,
-  aliases: tagAliasesSchema
+  aliases: tagAliasesSchema,
+  seoTitle: tagSeoTitleSchema,
+  seoDescription: tagSeoDescriptionSchema
 } );
 
 export const updateTagSchema = createTagSchema;

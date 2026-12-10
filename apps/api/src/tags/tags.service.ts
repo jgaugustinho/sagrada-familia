@@ -9,6 +9,8 @@ interface TagRow {
   slug: string;
   group: TagGroup;
   aliases: readonly string[];
+  seoTitle: string | null;
+  seoDescription: string | null;
 }
 
 function toTagDto( tag: TagRow, productCount: number ): TagDto {
@@ -18,6 +20,8 @@ function toTagDto( tag: TagRow, productCount: number ): TagDto {
     slug: tag.slug,
     group: tag.group,
     aliases: [ ...tag.aliases ],
+    seoTitle: tag.seoTitle,
+    seoDescription: tag.seoDescription,
     productCount
   };
 }
@@ -41,7 +45,9 @@ export class TagsService {
         name: input.name,
         slug: input.slug,
         group: input.group,
-        aliases: input.aliases
+        aliases: input.aliases,
+        seoTitle: input.seoTitle,
+        seoDescription: input.seoDescription
       } );
 
       return toTagDto( created, 0 );
@@ -64,7 +70,9 @@ export class TagsService {
         name: input.name,
         slug: input.slug,
         group: input.group,
-        aliases: input.aliases
+        aliases: input.aliases,
+        seoTitle: input.seoTitle,
+        seoDescription: input.seoDescription
       } );
     } catch ( error ) {
       if ( isUniqueViolation( error ) ) {

@@ -17,6 +17,8 @@ export interface TagFormState {
   slug: string;
   group: TagGroup;
   aliases: string[];
+  seoTitle: string;
+  seoDescription: string;
 }
 
 export interface TagFormSubmitResult {
@@ -42,7 +44,9 @@ const createEmptyFormState = ( group: TagGroup = DEFAULT_GROUP ): TagFormState =
   name: '',
   slug: '',
   group,
-  aliases: []
+  aliases: [],
+  seoTitle: '',
+  seoDescription: ''
 } );
 
 const extractApiErrorMessage = ( error: unknown, fallback: string ): string => {
@@ -186,7 +190,9 @@ export const useTagsPage = () => {
       name: tag.name,
       slug: tag.slug,
       group: tag.group,
-      aliases: [ ...tag.aliases ]
+      aliases: [ ...tag.aliases ],
+      seoTitle: tag.seoTitle ?? '',
+      seoDescription: tag.seoDescription ?? ''
     } );
   };
 
@@ -304,7 +310,9 @@ export const useTagsPage = () => {
       name: form.name.trim(),
       slug: form.slug.trim().toLowerCase(),
       group: form.group,
-      aliases: [ ...form.aliases ]
+      aliases: [ ...form.aliases ],
+      seoTitle: form.seoTitle.trim() || null,
+      seoDescription: form.seoDescription.trim() || null
     };
 
     isSubmitting.value = true;

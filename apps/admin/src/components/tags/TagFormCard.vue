@@ -192,6 +192,9 @@
             </span>
           </div>
         </div>
+
+        <!-- Collapsible SEO Section -->
+        <TagSeoSection :seo-title="form.seoTitle" :seo-description="form.seoDescription" :fallback-name="form.name" :slug="form.slug" :group="form.group" @update:seo-title="emit( 'update:field', 'seoTitle', $event )" @update:seo-description="emit( 'update:field', 'seoDescription', $event )" />
       </CardContent>
 
       <CardFooter class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 border-t border-gold-light/20 bg-surface/40 px-5 py-3.5">
@@ -217,6 +220,7 @@
   import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@sagrada-familia/ui/card';
   import { Input } from '@sagrada-familia/ui/input';
   import { Label } from '@sagrada-familia/ui/label';
+  import TagSeoSection from '@/components/tags/TagSeoSection.vue';
   import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
   import type { TagFormMode, TagFormState } from '@/composables/useTagsPage';
   import { slugifyText } from '@/data/catalog-taxonomy';
@@ -234,7 +238,7 @@
   }>();
 
   const emit = defineEmits<{
-    'update:field': [ field: 'name' | 'slug' | 'group', value: string ];
+    'update:field': [ field: 'name' | 'slug' | 'group' | 'seoTitle' | 'seoDescription', value: string ];
     updateSlugManual: [ value: string ];
     regenerateSlug: [];
     removeAlias: [ index: number ];

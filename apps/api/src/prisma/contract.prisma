@@ -56,12 +56,14 @@ model SubCategory {
 }
 
 model Tag {
-  id       Int          @id @default(autoincrement())
-  name     String
-  slug     String       @unique
-  group    TagGroup
-  aliases  String[]     @default([])
-  products ProductTag[]
+  id             Int          @id @default(autoincrement())
+  name           String
+  slug           String       @unique
+  group          TagGroup
+  aliases        String[]     @default([])
+  seoTitle       String?
+  seoDescription String?
+  products       ProductTag[]
 }
 
 model Attribute {

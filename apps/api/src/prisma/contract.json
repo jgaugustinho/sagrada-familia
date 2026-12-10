@@ -1422,6 +1422,20 @@
                   "kind": "scalar"
                 }
               },
+              "seoDescription": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "seoTitle": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "slug": {
                 "nullable": false,
                 "type": {
@@ -1460,6 +1474,12 @@
                 },
                 "name": {
                   "column": "name"
+                },
+                "seoDescription": {
+                  "column": "seoDescription"
+                },
+                "seoTitle": {
+                  "column": "seoTitle"
                 },
                 "slug": {
                   "column": "slug"
@@ -2686,6 +2706,16 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "seoDescription": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "seoTitle": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "slug": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -2782,7 +2812,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "e17955c6a885c4505675eccfeb1651e2b341f784b2f368407422181d68b80f1a"
+    "storageHash": "79922ea8a3e6cfc9760136689a92e318842ec1994524dc1c08578631c26641a0"
   },
   "execution": {
     "executionHash": "ce5208cf88d08903cdf0bbbde260018e51f4c3ecd0676f28e20b1bca93b5b763",
