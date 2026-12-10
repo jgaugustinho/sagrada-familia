@@ -5,7 +5,7 @@
       <DialogHeader>
         <DialogTitle>Alterar preço em massa</DialogTitle>
         <DialogDescription>
-          Ajuste o valor de venda dos <strong class="font-semibold text-foreground tabular-nums">{{ selectedProducts.length }}</strong> produtos selecionados.
+          Ajuste o valor de venda dos <strong class="font-semibold text-foreground tabular-nums">{{ selectedCount }}</strong> produtos selecionados.
         </DialogDescription>
       </DialogHeader>
 
@@ -64,19 +64,19 @@
             </li>
           </ul>
 
-          <p class="text-[11px] text-muted-foreground" v-if="selectedProducts.length > 3">
-            + {{ selectedProducts.length - 3 }} outros produtos selecionados
+          <p class="text-[11px] text-muted-foreground" v-if="selectedCount > previewProducts.length">
+            + {{ selectedCount - previewProducts.length }} outros produtos selecionados
           </p>
         </div>
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="outline" class="rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" @click="closeModal">
+        <Button type="button" variant="outline" class="rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" :disabled="isSubmitting" @click="closeModal">
           Cancelar
         </Button>
 
-        <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="!isPriceValid" @click="submitPrice">
-          Aplicar alteração
+        <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="!isPriceValid || isSubmitting" @click="submitPrice">
+          {{ isSubmitting ? 'Aplicando...' : 'Aplicar alteração' }}
         </Button>
       </DialogFooter>
     </DialogContent>
@@ -88,7 +88,7 @@
       <DialogHeader>
         <DialogTitle>Gerenciar promoção em massa</DialogTitle>
         <DialogDescription>
-          Aplique um desconto promocional ou remova ofertas dos <strong class="font-semibold text-foreground tabular-nums">{{ selectedProducts.length }}</strong> produtos selecionados.
+          Aplique um desconto promocional ou remova ofertas dos <strong class="font-semibold text-foreground tabular-nums">{{ selectedCount }}</strong> produtos selecionados.
         </DialogDescription>
       </DialogHeader>
 
@@ -137,20 +137,24 @@
               <span class="shrink-0 tabular-nums font-medium">
                 <span class="text-muted-foreground">{{ formatCurrencyCents( item.priceCents ) }}</span>
                 <span class="mx-1 text-gold-dark">&rarr;</span>
-                <strong class="text-foreground">{{ formatCurrencyCents( calculateNextPromotionPriceCents( item.priceCents, item.compareAtPriceCents, promoMode, parsedPromoPercent ).priceCents ) }}</strong>
+                <strong class="text-foreground">{{ formatCurrencyCents( calculateNextPromotionPricing( item.priceCents, item.compareAtPriceCents, promoMode, parsedPromoPercent ).priceCents ) }}</strong>
               </span>
             </li>
           </ul>
+
+          <p class="text-[11px] text-muted-foreground" v-if="selectedCount > previewProducts.length">
+            + {{ selectedCount - previewProducts.length }} outros produtos selecionados
+          </p>
         </div>
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="outline" class="rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" @click="closeModal">
+        <Button type="button" variant="outline" class="rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" :disabled="isSubmitting" @click="closeModal">
           Cancelar
         </Button>
 
-        <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="!isPromoValid" @click="submitPromotion">
-          {{ promoMode === 'remove' ? 'Remover promoções' : 'Aplicar promoção' }}
+        <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="!isPromoValid || isSubmitting" @click="submitPromotion">
+          {{ isSubmitting ? 'Aplicando...' : ( promoMode === 'remove' ? 'Remover promoções' : 'Aplicar promoção' ) }}
         </Button>
       </DialogFooter>
     </DialogContent>
@@ -162,7 +166,7 @@
       <DialogHeader>
         <DialogTitle>Ajustar estoque em massa</DialogTitle>
         <DialogDescription>
-          Atualize as quantidades em estoque dos <strong class="font-semibold text-foreground tabular-nums">{{ selectedProducts.length }}</strong> produtos selecionados.
+          Atualize as quantidades em estoque dos <strong class="font-semibold text-foreground tabular-nums">{{ selectedCount }}</strong> produtos selecionados.
         </DialogDescription>
       </DialogHeader>
 
@@ -211,22 +215,26 @@
             <li class="flex items-center justify-between gap-3 min-w-0" v-for="item in previewProducts" :key="item.id">
               <span class="min-w-0 truncate text-foreground/90">{{ item.name }}</span>
               <span class="shrink-0 tabular-nums font-medium">
-                <span class="text-muted-foreground">{{ formatStockLabel( getEffectiveProductStock( item ) ) }}</span>
+                <span class="text-muted-foreground">{{ formatStockLabel( item.stock ) }}</span>
                 <span class="mx-1 text-gold-dark">&rarr;</span>
-                <strong class="text-foreground">{{ formatStockLabel( calculateNextStock( getEffectiveProductStock( item ), stockMode, parsedStockValue ) ) }}</strong>
+                <strong class="text-foreground">{{ formatStockLabel( calculatePreviewNextStock( item, stockMode, parsedStockValue ) ) }}</strong>
               </span>
             </li>
           </ul>
+
+          <p class="text-[11px] text-muted-foreground" v-if="selectedCount > previewProducts.length">
+            + {{ selectedCount - previewProducts.length }} outros produtos selecionados
+          </p>
         </div>
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="outline" class="rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" @click="closeModal">
+        <Button type="button" variant="outline" class="rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" :disabled="isSubmitting" @click="closeModal">
           Cancelar
         </Button>
 
-        <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="!isStockValid" @click="submitStock">
-          Atualizar estoque
+        <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="!isStockValid || isSubmitting" @click="submitStock">
+          {{ isSubmitting ? 'Atualizando...' : 'Atualizar estoque' }}
         </Button>
       </DialogFooter>
     </DialogContent>
@@ -238,7 +246,7 @@
       <DialogHeader>
         <DialogTitle>Alterar categoria em massa</DialogTitle>
         <DialogDescription>
-          Mova os <strong class="font-semibold text-foreground tabular-nums">{{ selectedProducts.length }}</strong> produtos selecionados para uma nova categoria.
+          Mova os <strong class="font-semibold text-foreground tabular-nums">{{ selectedCount }}</strong> produtos selecionados para uma nova categoria.
         </DialogDescription>
       </DialogHeader>
 
@@ -248,14 +256,14 @@
             Categoria
           </Label>
 
-          <Select v-model="selectedCategorySlug">
+          <Select v-model="selectedCategoryValue">
             <SelectTrigger id="bulk-category-select" class="h-10 rounded-xl border-gold-light/50 bg-background">
               <SelectValue placeholder="Selecione uma categoria" />
             </SelectTrigger>
 
             <SelectContent>
               <SelectGroup>
-                <SelectItem v-for="category in categories" :key="category.slug" :value="category.slug">
+                <SelectItem v-for="category in categories" :key="category.id" :value="String( category.id )">
                   {{ category.name }}
                 </SelectItem>
               </SelectGroup>
@@ -268,14 +276,14 @@
             Subcategoria
           </Label>
 
-          <Select :disabled="availableSubCategories.length === 0" v-model="selectedSubCategorySlug">
+          <Select :disabled="availableSubCategories.length === 0" v-model="selectedSubCategoryValue">
             <SelectTrigger id="bulk-subcategory-select" class="h-10 rounded-xl border-gold-light/50 bg-background">
               <SelectValue :placeholder="availableSubCategories.length === 0 ? 'Sem subcategorias' : 'Selecione uma subcategoria'" />
             </SelectTrigger>
 
             <SelectContent>
               <SelectGroup>
-                <SelectItem v-for="sub in availableSubCategories" :key="sub.slug" :value="sub.slug">
+                <SelectItem v-for="sub in availableSubCategories" :key="sub.id" :value="String( sub.id )">
                   {{ sub.name }}
                 </SelectItem>
               </SelectGroup>
@@ -285,12 +293,12 @@
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="outline" class="rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" @click="closeModal">
+        <Button type="button" variant="outline" class="rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" :disabled="isSubmitting" @click="closeModal">
           Cancelar
         </Button>
 
-        <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="!selectedCategorySlug || ( availableSubCategories.length > 0 && !selectedSubCategorySlug )" @click="submitCategory">
-          Mover produtos
+        <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="!isCategoryValid || isSubmitting" @click="submitCategory">
+          {{ isSubmitting ? 'Movendo...' : 'Mover produtos' }}
         </Button>
       </DialogFooter>
     </DialogContent>
@@ -301,25 +309,25 @@
     <DialogContent class="sm:max-w-lg">
       <DialogHeader class="pr-8">
         <DialogTitle>
-          {{ singleDeleteTarget ? 'Excluir produto?' : `Excluir ${ selectedProducts.length } ${ selectedProducts.length === 1 ? 'produto selecionado' : 'produtos selecionados' }?` }}
+          {{ singleDeleteTarget ? 'Excluir produto?' : `Excluir ${ selectedCount } ${ selectedCount === 1 ? 'produto selecionado' : 'produtos selecionados' }?` }}
         </DialogTitle>
 
         <DialogDescription v-if="singleDeleteTarget">
-          Tem certeza que deseja excluir <strong class="font-semibold text-foreground">{{ singleDeleteTarget.name }}</strong> ({{ singleDeleteTarget.hasVariants ? `${ singleDeleteTarget.variants.length } variações` : ( singleDeleteTarget.sku || 'Sem SKU' ) }})? <strong class="font-semibold text-destructive">Esta ação é permanente e não poderá ser desfeita.</strong>
+          Tem certeza que deseja excluir <strong class="font-semibold text-foreground">{{ singleDeleteTarget.name }}</strong> ({{ singleDeleteTarget.hasVariants ? `${ singleDeleteTarget.variantCount } variações` : ( singleDeleteTarget.sku || 'Sem SKU' ) }})? <strong class="font-semibold text-destructive">Esta ação é permanente e não poderá ser desfeita.</strong>
         </DialogDescription>
 
         <DialogDescription v-else>
-          Tem certeza que deseja excluir os <strong class="font-semibold text-foreground tabular-nums">{{ selectedProducts.length }}</strong> produtos selecionados? <strong class="font-semibold text-destructive">Esta ação é permanente e não poderá ser desfeita.</strong>
+          Tem certeza que deseja excluir os <strong class="font-semibold text-foreground tabular-nums">{{ selectedCount }}</strong> produtos selecionados? <strong class="font-semibold text-destructive">Esta ação é permanente e não poderá ser desfeita.</strong>
         </DialogDescription>
       </DialogHeader>
 
       <DialogFooter>
-        <Button type="button" variant="outline" class="rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" @click="closeModal">
+        <Button type="button" variant="outline" class="rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" :disabled="isSubmitting" @click="closeModal">
           Cancelar
         </Button>
 
-        <Button type="button" variant="destructive" class="rounded-xl font-semibold shadow-warm-sm cursor-pointer" @click="emit( 'confirmDelete' )">
-          Excluir
+        <Button type="button" variant="destructive" class="rounded-xl font-semibold shadow-warm-sm cursor-pointer" :disabled="isSubmitting" @click="emit( 'confirmDelete' )">
+          {{ isSubmitting ? 'Excluindo...' : 'Excluir' }}
         </Button>
       </DialogFooter>
     </DialogContent>
@@ -328,6 +336,7 @@
 
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue';
+  import type { CategoryDto, ProductBulkPriceMode, ProductBulkPromotionMode, ProductBulkStockMode, ProductListItemDto } from '@sagrada-familia/contracts';
   import { Button } from '@sagrada-familia/ui/button';
   import { Label } from '@sagrada-familia/ui/label';
   import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@sagrada-familia/ui/select';
@@ -335,44 +344,41 @@
   import { ButtonGroup } from '@/components/ui/button-group';
   import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
   import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
-  import { useCatalogStore } from '@/composables/useCatalogStore';
-  import { calculateNextPriceCents, calculateNextPromotionPriceCents, calculateNextStock, type BulkPriceMode, type BulkPromotionMode, type BulkStockMode } from '@/composables/useProductsTable';
-  import { formatCurrencyCents, formatStockLabel, getEffectiveProductStock, type AdminProduct } from '@/data/products';
+  import { calculateNextPriceCents, calculateNextPromotionPricing, calculatePreviewNextStock, formatCurrencyCents, formatStockLabel } from '@/lib/products';
 
   export type BulkModalType = 'price' | 'promotion' | 'stock' | 'category' | 'delete' | null;
 
   const props = defineProps<{
     activeModal: BulkModalType;
-    selectedProducts: AdminProduct[];
-    singleDeleteTarget: AdminProduct | null;
+    categories: CategoryDto[];
+    selectedCount: number;
+    previewProducts: ProductListItemDto[];
+    singleDeleteTarget: ProductListItemDto | null;
+    isSubmitting?: boolean;
   }>();
 
   const emit = defineEmits<{
     'update:activeModal': [ value: BulkModalType ];
-    confirmPrice: [ mode: BulkPriceMode, value: number ];
-    confirmPromotion: [ mode: BulkPromotionMode, discountPercent: number ];
-    confirmStock: [ mode: BulkStockMode, value: number ];
-    confirmCategory: [ categorySlug: string, subCategorySlug: string ];
+    confirmPrice: [ mode: ProductBulkPriceMode, value: number ];
+    confirmPromotion: [ mode: ProductBulkPromotionMode, discountPercent?: number ];
+    confirmStock: [ mode: ProductBulkStockMode, value?: number ];
+    confirmCategory: [ categoryId: number, subCategoryId: number | null ];
     confirmDelete: [];
   }>();
 
-  const { categories, getCategoryBySlug } = useCatalogStore();
-
   // Local draft state for modals
-  const priceMode = ref<BulkPriceMode>( 'increase-percent' );
+  const priceMode = ref<ProductBulkPriceMode>( 'increase-percent' );
   const pricePercentInput = ref<string>( '10' );
   const priceCentsInput = ref<number | null>( 1000 );
 
-  const promoMode = ref<BulkPromotionMode>( 'apply-percent' );
+  const promoMode = ref<ProductBulkPromotionMode>( 'apply-percent' );
   const promoPercentInput = ref<string>( '15' );
 
-  const stockMode = ref<BulkStockMode>( 'set' );
+  const stockMode = ref<ProductBulkStockMode>( 'set' );
   const stockInput = ref<string>( '10' );
 
-  const selectedCategorySlug = ref<string>( categories.value[ 0 ]?.slug ?? '' );
-  const selectedSubCategorySlug = ref<string>( categories.value[ 0 ]?.subCategories[ 0 ]?.slug ?? '' );
-
-  const previewProducts = computed( () => props.selectedProducts.slice( 0, 3 ) );
+  const selectedCategoryValue = ref<string>( '' );
+  const selectedSubCategoryValue = ref<string>( '' );
 
   // Price validation
   const isPricePercentMode = computed( () => priceMode.value === 'increase-percent' || priceMode.value === 'decrease-percent' );
@@ -417,13 +423,35 @@
   } );
 
   // Cascading subcategories
-  const availableSubCategories = computed( () => {
-    return getCategoryBySlug( selectedCategorySlug.value )?.subCategories ?? [];
+  const selectedCategoryId = computed<number | null>( () => {
+    const parsed = Number( selectedCategoryValue.value );
+    return Number.isInteger( parsed ) && parsed > 0 ? parsed : null;
   } );
 
-  watch( selectedCategorySlug, ( nextSlug ) => {
-    const firstSub = getCategoryBySlug( nextSlug )?.subCategories[ 0 ]?.slug ?? '';
-    selectedSubCategorySlug.value = firstSub;
+  const availableSubCategories = computed( () => {
+    if ( selectedCategoryId.value === null ) {
+      return [];
+    }
+    return props.categories.find( ( cat ) => cat.id === selectedCategoryId.value )?.subCategories ?? [];
+  } );
+
+  const isCategoryValid = computed( () => {
+    if ( selectedCategoryId.value === null ) {
+      return false;
+    }
+
+    if ( availableSubCategories.value.length === 0 ) {
+      return true;
+    }
+
+    const parsedSub = Number( selectedSubCategoryValue.value );
+    return Number.isInteger( parsedSub ) && parsedSub > 0;
+  } );
+
+  watch( selectedCategoryValue, ( nextValue ) => {
+    const parsedId = Number( nextValue );
+    const firstSub = props.categories.find( ( cat ) => cat.id === parsedId )?.subCategories[ 0 ];
+    selectedSubCategoryValue.value = firstSub ? String( firstSub.id ) : '';
   } );
 
   watch( () => props.activeModal, ( modal ) => {
@@ -438,43 +466,64 @@
       stockMode.value = 'set';
       stockInput.value = '10';
     } else if ( modal === 'category' ) {
-      const firstCategory = categories.value[ 0 ];
-      selectedCategorySlug.value = firstCategory?.slug ?? '';
-      selectedSubCategorySlug.value = firstCategory?.subCategories[ 0 ]?.slug ?? '';
+      const firstCategory = props.categories[ 0 ];
+      selectedCategoryValue.value = firstCategory ? String( firstCategory.id ) : '';
+      const firstSub = firstCategory?.subCategories[ 0 ];
+      selectedSubCategoryValue.value = firstSub ? String( firstSub.id ) : '';
     }
   } );
 
   const handleOpenUpdate = ( open: boolean ) => {
-    if ( !open ) {
+    if ( !open && !props.isSubmitting ) {
       emit( 'update:activeModal', null );
     }
   };
 
   const closeModal = () => {
-    emit( 'update:activeModal', null );
+    if ( !props.isSubmitting ) {
+      emit( 'update:activeModal', null );
+    }
   };
 
   const submitPrice = () => {
-    if ( isPriceValid.value ) {
+    if ( isPriceValid.value && !props.isSubmitting ) {
       emit( 'confirmPrice', priceMode.value, priceAdjustmentValue.value );
     }
   };
 
   const submitPromotion = () => {
-    if ( isPromoValid.value ) {
-      emit( 'confirmPromotion', promoMode.value, Math.round( parsedPromoPercent.value ) );
+    if ( !isPromoValid.value || props.isSubmitting ) {
+      return;
     }
+
+    if ( promoMode.value === 'remove' ) {
+      emit( 'confirmPromotion', 'remove' );
+      return;
+    }
+
+    emit( 'confirmPromotion', promoMode.value, Math.round( parsedPromoPercent.value ) );
   };
 
   const submitStock = () => {
-    if ( isStockValid.value ) {
-      emit( 'confirmStock', stockMode.value, parsedStockValue.value );
+    if ( !isStockValid.value || props.isSubmitting ) {
+      return;
     }
+
+    if ( stockMode.value === 'out-of-stock' || stockMode.value === 'untracked' ) {
+      emit( 'confirmStock', stockMode.value );
+      return;
+    }
+
+    emit( 'confirmStock', stockMode.value, Math.round( parsedStockValue.value ) );
   };
 
   const submitCategory = () => {
-    if ( selectedCategorySlug.value && ( availableSubCategories.value.length === 0 || selectedSubCategorySlug.value ) ) {
-      emit( 'confirmCategory', selectedCategorySlug.value, selectedSubCategorySlug.value );
+    if ( isCategoryValid.value && selectedCategoryId.value !== null && !props.isSubmitting ) {
+      const parsedSub = Number( selectedSubCategoryValue.value );
+      const subId = availableSubCategories.value.length > 0 && Number.isInteger( parsedSub ) && parsedSub > 0
+        ? parsedSub
+        : null;
+      emit( 'confirmCategory', selectedCategoryId.value, subId );
     }
   };
 </script>

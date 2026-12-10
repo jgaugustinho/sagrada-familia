@@ -20,7 +20,7 @@
         <!-- Bulk Status Menu -->
         <DropdownMenu>
           <DropdownMenuTrigger :as-child="true">
-            <Button type="button" variant="outline" size="sm" class="h-8 rounded-lg border-gold-light/60 bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-surface hover:text-gold-dark shadow-warm-sm cursor-pointer">
+            <Button type="button" variant="outline" size="sm" class="h-8 rounded-lg border-gold-light/60 bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-surface hover:text-gold-dark shadow-warm-sm cursor-pointer" :disabled="isMutating">
               <CheckCircle2 class="size-3.5 text-gold-dark" aria-hidden="true" />
               <span>Status</span>
               <ChevronDown class="size-3.5 opacity-75" aria-hidden="true" />
@@ -50,22 +50,22 @@
 
         <!-- Desktop Grouped Bulk Action Triggers -->
         <ButtonGroup class="hidden md:inline-flex">
-          <Button type="button" variant="outline" size="sm" class="h-8 border-gold-light/60 bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-surface hover:text-gold-dark shadow-warm-sm cursor-pointer" @click="emit( 'openPriceModal' )">
+          <Button type="button" variant="outline" size="sm" class="h-8 border-gold-light/60 bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-surface hover:text-gold-dark shadow-warm-sm cursor-pointer" :disabled="isMutating" @click="emit( 'openPriceModal' )">
             <CircleDollarSign class="size-3.5 text-gold-dark" aria-hidden="true" />
             <span>Preço</span>
           </Button>
 
-          <Button type="button" variant="outline" size="sm" class="h-8 border-gold-light/60 bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-surface hover:text-gold-dark shadow-warm-sm cursor-pointer" @click="emit( 'openPromotionModal' )">
+          <Button type="button" variant="outline" size="sm" class="h-8 border-gold-light/60 bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-surface hover:text-gold-dark shadow-warm-sm cursor-pointer" :disabled="isMutating" @click="emit( 'openPromotionModal' )">
             <BadgePercent class="size-3.5 text-gold-dark" aria-hidden="true" />
             <span>Promoção</span>
           </Button>
 
-          <Button type="button" variant="outline" size="sm" class="h-8 border-gold-light/60 bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-surface hover:text-gold-dark shadow-warm-sm cursor-pointer" @click="emit( 'openStockModal' )">
+          <Button type="button" variant="outline" size="sm" class="h-8 border-gold-light/60 bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-surface hover:text-gold-dark shadow-warm-sm cursor-pointer" :disabled="isMutating" @click="emit( 'openStockModal' )">
             <Boxes class="size-3.5 text-gold-dark" aria-hidden="true" />
             <span>Estoque</span>
           </Button>
 
-          <Button type="button" variant="outline" size="sm" class="h-8 border-gold-light/60 bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-surface hover:text-gold-dark shadow-warm-sm cursor-pointer" @click="emit( 'openCategoryModal' )">
+          <Button type="button" variant="outline" size="sm" class="h-8 border-gold-light/60 bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-surface hover:text-gold-dark shadow-warm-sm cursor-pointer" :disabled="isMutating" @click="emit( 'openCategoryModal' )">
             <FolderTree class="size-3.5 text-gold-dark" aria-hidden="true" />
             <span>Categoria</span>
           </Button>
@@ -74,7 +74,7 @@
         <!-- Mobile/Compact Bulk Actions Dropdown -->
         <DropdownMenu>
           <DropdownMenuTrigger :as-child="true">
-            <Button type="button" variant="outline" size="sm" class="md:hidden h-8 rounded-lg border-gold-light/60 bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-surface hover:text-gold-dark shadow-warm-sm cursor-pointer">
+            <Button type="button" variant="outline" size="sm" class="md:hidden h-8 rounded-lg border-gold-light/60 bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-surface hover:text-gold-dark shadow-warm-sm cursor-pointer" :disabled="isMutating">
               <span>Mais ações</span>
               <ChevronDown class="size-3.5 opacity-75" aria-hidden="true" />
             </Button>
@@ -104,7 +104,7 @@
         </DropdownMenu>
 
         <!-- Bulk Delete Trigger -->
-        <Button type="button" variant="destructive" size="sm" class="h-8 rounded-lg px-3 text-xs font-semibold shadow-warm-sm cursor-pointer" @click="emit( 'openDeleteModal' )">
+        <Button type="button" variant="destructive" size="sm" class="h-8 rounded-lg px-3 text-xs font-semibold shadow-warm-sm cursor-pointer" :disabled="isMutating" @click="emit( 'openDeleteModal' )">
           <Trash2 class="size-3.5" aria-hidden="true" />
           <span>Excluir</span>
         </Button>
@@ -138,10 +138,10 @@
 
 <script setup lang="ts">
   import { Archive, BadgePercent, Boxes, CheckCircle2, ChevronDown, CircleDollarSign, FileEdit, FolderTree, Trash2 } from '@lucide/vue';
+  import type { ProductStatus } from '@sagrada-familia/contracts';
   import { Button } from '@sagrada-familia/ui/button';
   import { ButtonGroup } from '@/components/ui/button-group';
   import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-  import type { ProductStatus } from '@/data/products';
 
   defineProps<{
     selectedCount: number;
@@ -149,6 +149,7 @@
     totalFiltered: number;
     selectAllMatching: boolean;
     showSelectAllBanner: boolean;
+    isMutating?: boolean;
   }>();
 
   const emit = defineEmits<{

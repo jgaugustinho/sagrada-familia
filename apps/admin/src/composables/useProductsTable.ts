@@ -1,19 +1,15 @@
+import axios from 'axios';
 import { computed, onScopeDispose, ref, watch } from 'vue';
+import type { CategoryDto, ProductBulkPriceMode, ProductBulkPromotionMode, ProductBulkSelection, ProductBulkStockMode, ProductListFilterParams, ProductListItemDto, ProductListKpiDto, ProductListStatusCountsDto, ProductSortColumn, ProductSortDirection, ProductStatus, ProductStockStatus, QuickUpdateProductRequest } from '@sagrada-familia/contracts';
 import { PAGE_SIZE_OPTIONS, type PageSizeOption, type TableColumnOption } from '@/components/table/types';
-import { useCatalogStore } from '@/composables/useCatalogStore';
 import { usePersistedState } from '@/composables/usePersistedState';
-import { normalizeSearchText } from '@/data/catalog-taxonomy';
-import { getDiscountPercentageCents, getEffectivePriceRangeCents, getEffectiveProductStock, getPrimaryCategoryLabels, getProductAllSkus, getStockStatus, PRODUCT_STATUS_META, resolveLowestVariantPricing, STOCK_STATUS_META, type AdminProduct, type ProductCategoryAssignment, type ProductStatus, type StockStatus } from '@/data/products';
+import { fetchCategoriesApi } from '@/lib/categories-api';
+import { PRODUCT_STATUS_META, STOCK_STATUS_META } from '@/lib/products';
+import { bulkDeleteProductsApi, bulkUpdateProductCategoryApi, bulkUpdateProductPriceApi, bulkUpdateProductPromotionApi, bulkUpdateProductStatusApi, bulkUpdateProductStockApi, deleteProductApi, duplicateProductApi, fetchProductsApi, quickUpdateProductApi, updateProductStatusApi } from '@/lib/products-api';
 
 export type StatusTabValue = 'all' | ProductStatus;
-export type SortColumn = 'name' | 'price' | 'promotion' | 'stock' | 'status' | 'createdAt' | 'updatedAt';
-export type SortDirection = 'asc' | 'desc';
 export type KpiFilterKey = 'all' | 'on_sale' | 'low_stock' | 'out_of_stock';
 export type ToggleableColumnKey = 'category' | 'price' | 'promotion' | 'stock' | 'status' | 'createdAt' | 'updatedAt';
-
-export type BulkPriceMode = 'set' | 'increase-percent' | 'decrease-percent' | 'increase-fixed' | 'decrease-fixed';
-export type BulkPromotionMode = 'apply-percent' | 'remove';
-export type BulkStockMode = 'set' | 'add' | 'subtract' | 'out-of-stock' | 'untracked';
 
 export interface ActiveFilterChip {
   key: string;
@@ -21,25 +17,9 @@ export interface ActiveFilterChip {
   onRemove: () => void;
 }
 
-export interface ProductsKpiStats {
-  total: number;
-  activeCount: number;
-  onSale: number;
-  averageDiscount: number;
-  lowStock: number;
-  outOfStock: number;
-}
-
-export interface QuickEditProductPayload {
-  name: string;
-  sku?: string;
-  categorySlug: string;
-  subCategorySlug: string;
-  priceCents: number;
-  compareAtPriceCents?: number;
-  stock: number | null;
-  status: ProductStatus;
-}
+export type ProductMutationResult<T = void> =
+  | { ok: true; data: T; refreshFailed: boolean }
+  | { ok: false; errorMessage: string; isSkuConflict?: boolean };
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -63,91 +43,45 @@ const DEFAULT_VISIBLE_COLUMNS: Record<ToggleableColumnKey, boolean> = {
   updatedAt: true
 };
 
-const STATUS_SORT_ORDER: Record<ProductStatus, number> = {
+const EMPTY_STATUS_COUNTS: ProductListStatusCountsDto = {
+  all: 0,
   active: 0,
-  draft: 1,
-  archived: 2
+  draft: 0,
+  archived: 0
 };
 
-export const makeSubCategoryKey = ( categorySlug: string, subCategorySlug: string ): string => {
-  return `${ categorySlug }:${ subCategorySlug }`;
+const EMPTY_KPI_STATS: ProductListKpiDto = {
+  total: 0,
+  activeCount: 0,
+  onSale: 0,
+  averageDiscount: 0,
+  lowStock: 0,
+  outOfStock: 0
 };
 
-export const parseSubCategoryKey = ( key: string ): { categorySlug: string; subCategorySlug: string } | null => {
-  const separatorIndex = key.indexOf( ':' );
-  if ( separatorIndex === -1 ) {
-    return null;
+const extractApiErrorMessage = ( error: unknown, fallback: string ): string => {
+  if ( axios.isAxiosError( error ) ) {
+    const data = error.response?.data as { message?: string | string[] } | undefined;
+    if ( Array.isArray( data?.message ) && data.message.length > 0 ) {
+      return data.message[ 0 ] ?? fallback;
+    }
+    if ( typeof data?.message === 'string' && data.message.trim().length > 0 ) {
+      return data.message;
+    }
   }
 
-  return {
-    categorySlug: key.slice( 0, separatorIndex ),
-    subCategorySlug: key.slice( separatorIndex + 1 )
-  };
-};
-
-const clampCents = ( value: number ): number => {
-  return Math.max( 1, Math.round( value ) );
-};
-
-export const calculateNextPriceCents = ( currentPriceCents: number, mode: BulkPriceMode, value: number ): number => {
-  const safeValue = Number.isFinite( value ) ? Math.max( 0, value ) : 0;
-
-  switch ( mode ) {
-    case 'set':
-      return clampCents( safeValue );
-    case 'increase-percent':
-      return clampCents( currentPriceCents * ( 1 + safeValue / 100 ) );
-    case 'decrease-percent':
-      return clampCents( currentPriceCents * ( 1 - safeValue / 100 ) );
-    case 'increase-fixed':
-      return clampCents( currentPriceCents + safeValue );
-    case 'decrease-fixed':
-      return clampCents( currentPriceCents - safeValue );
-  }
-};
-
-export const calculateNextStock = ( currentStock: number | null, mode: BulkStockMode, value = 0 ): number | null => {
-  const safeInt = Number.isFinite( value ) ? Math.max( 0, Math.round( value ) ) : 0;
-  const baseStock = currentStock ?? 0;
-
-  switch ( mode ) {
-    case 'set':
-      return safeInt;
-    case 'add':
-      return baseStock + safeInt;
-    case 'subtract':
-      return Math.max( 0, baseStock - safeInt );
-    case 'out-of-stock':
-      return 0;
-    case 'untracked':
-      return null;
-  }
-};
-
-export const calculateNextPromotionPriceCents = (
-  currentPriceCents: number,
-  compareAtPriceCents: number | undefined,
-  mode: BulkPromotionMode,
-  discountPercent = 10
-): { priceCents: number; compareAtPriceCents?: number } => {
-  const baseCents = compareAtPriceCents !== undefined && compareAtPriceCents > currentPriceCents
-    ? compareAtPriceCents
-    : currentPriceCents;
-
-  if ( mode === 'remove' ) {
-    return { priceCents: baseCents, compareAtPriceCents: undefined };
-  }
-
-  const clampedPercent = Math.min( 90, Math.max( 1, Math.round( discountPercent ) ) );
-  return {
-    priceCents: clampCents( baseCents * ( 1 - clampedPercent / 100 ) ),
-    compareAtPriceCents: baseCents
-  };
+  return fallback;
 };
 
 export const useProductsTable = () => {
-  const store = useCatalogStore();
-  const { products, categories, getCategoryBySlug, getSubCategoryBySlug } = store;
+  // Server-backed catalog state
+  const products = ref<ProductListItemDto[]>( [] );
+  const categories = ref<CategoryDto[]>( [] );
+  const totalFiltered = ref<number>( 0 );
+  const statusCounts = ref<ProductListStatusCountsDto>( { ...EMPTY_STATUS_COUNTS } );
+  const kpiStats = ref<ProductListKpiDto>( { ...EMPTY_KPI_STATS } );
+  const isLoading = ref<boolean>( false );
+  const isMutating = ref<boolean>( false );
 
   // Search & filter state
   const searchQuery = ref<string>( '' );
@@ -183,14 +117,14 @@ export const useProductsTable = () => {
   } );
 
   const statusTab = ref<StatusTabValue>( 'all' );
-  const selectedCategories = ref<string[]>( [] );
-  const selectedSubCategories = ref<string[]>( [] );
-  const selectedStockStatuses = ref<StockStatus[]>( [] );
+  const selectedCategoryIds = ref<number[]>( [] );
+  const selectedSubCategoryIds = ref<number[]>( [] );
+  const selectedStockStatuses = ref<ProductStockStatus[]>( [] );
   const onlyOnSale = ref<boolean>( false );
 
   // Sorting state
-  const sortBy = ref<SortColumn>( 'updatedAt' );
-  const sortDirection = ref<SortDirection>( 'desc' );
+  const sortBy = ref<ProductSortColumn>( 'updatedAt' );
+  const sortDirection = ref<ProductSortDirection>( 'desc' );
 
   // Column visibility state (persisted in localStorage)
   const storedColumns = usePersistedState<Partial<Record<ToggleableColumnKey, boolean>>>(
@@ -210,159 +144,120 @@ export const useProductsTable = () => {
     pageSize.value = 10;
   }
 
-  // Cross-page selection state
-  const selectedIds = ref<Set<string>>( new Set() );
+  // Cross-page selection state + preview item cache
+  const selectedIds = ref<Set<number>>( new Set() );
   const selectAllMatching = ref<boolean>( false );
-  const excludedIds = ref<Set<string>>( new Set() );
+  const excludedIds = ref<Set<number>>( new Set() );
+  const selectedItemsCache = ref<Map<number, ProductListItemDto>>( new Map() );
 
-  const matchesSearch = ( product: AdminProduct, query: string ): boolean => {
-    const normalizedQuery = normalizeSearchText( query );
-    if ( !normalizedQuery ) {
-      return true;
+  let latestProductsRequestId = 0;
+  let appliedFilters: ProductListFilterParams = {};
+  let suppressNextPageWatch = false;
+
+  const setPageWithoutRefetch = ( nextPage: number ) => {
+    if ( page.value === nextPage ) {
+      return;
     }
-
-    const categoryLabels = getPrimaryCategoryLabels( product, categories.value ).allCategoryLabels;
-    const tagNames = product.tagIds
-      .map( ( tagId ) => store.getTagById( tagId )?.name ?? '' )
-      .filter( Boolean );
-
-    const haystack = [
-      product.name,
-      product.slug,
-      ...getProductAllSkus( product ),
-      ...categoryLabels,
-      ...tagNames
-    ].map( normalizeSearchText ).join( ' ' );
-
-    return haystack.includes( normalizedQuery );
+    suppressNextPageWatch = true;
+    page.value = nextPage;
   };
 
-  const matchesCategories = ( product: AdminProduct ): boolean => {
-    if ( selectedCategories.value.length === 0 && selectedSubCategories.value.length === 0 ) {
-      return true;
+  const getCategoryById = ( id: number ): CategoryDto | undefined => {
+    return categories.value.find( ( cat ) => cat.id === id );
+  };
+
+  const getSubCategoryById = ( subId: number ): { category: CategoryDto; subName: string } | undefined => {
+    for ( const category of categories.value ) {
+      const found = category.subCategories.find( ( sub ) => sub.id === subId );
+      if ( found ) {
+        return { category, subName: found.name };
+      }
     }
 
-    for ( const assignment of product.categories ) {
-      for ( const subSlug of assignment.subCategorySlugs ) {
-        const subKey = makeSubCategoryKey( assignment.categorySlug, subSlug );
-        if ( selectedSubCategories.value.includes( subKey ) ) {
-          return true;
-        }
-      }
+    return undefined;
+  };
 
-      const categoryPrefix = `${ assignment.categorySlug }:`;
-      const hasSubFiltersForCategory = selectedSubCategories.value.some( ( key ) => key.startsWith( categoryPrefix ) );
-      if ( selectedCategories.value.includes( assignment.categorySlug ) && !hasSubFiltersForCategory ) {
+  const buildFilterParams = (): ProductListFilterParams => {
+    const trimmedSearch = debouncedSearchQuery.value.trim();
+    return {
+      ...( trimmedSearch ? { search: trimmedSearch } : {} ),
+      ...( statusTab.value !== 'all' ? { status: statusTab.value } : {} ),
+      ...( selectedCategoryIds.value.length > 0 ? { categoryIds: [ ...selectedCategoryIds.value ] } : {} ),
+      ...( selectedSubCategoryIds.value.length > 0 ? { subCategoryIds: [ ...selectedSubCategoryIds.value ] } : {} ),
+      ...( selectedStockStatuses.value.length > 0 ? { stockStatuses: [ ...selectedStockStatuses.value ] } : {} ),
+      ...( onlyOnSale.value ? { onlyOnSale: true } : {} )
+    };
+  };
+
+  const loadCategories = async (): Promise<boolean> => {
+    try {
+      categories.value = await fetchCategoriesApi();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const loadProducts = async ( options?: { clearOnError?: boolean } ): Promise<boolean> => {
+    const requestId = ++latestProductsRequestId;
+    const requestedFilters = buildFilterParams();
+    isLoading.value = true;
+
+    try {
+      const response = await fetchProductsApi( {
+        ...requestedFilters,
+        sortBy: sortBy.value,
+        sortDirection: sortDirection.value,
+        page: page.value,
+        pageSize: pageSize.value
+      } );
+
+      if ( requestId !== latestProductsRequestId ) {
         return true;
       }
-    }
 
-    return false;
-  };
-
-  const matchesStock = ( product: AdminProduct ): boolean => {
-    if ( selectedStockStatuses.value.length === 0 ) {
-      return true;
-    }
-
-    return selectedStockStatuses.value.includes( getStockStatus( getEffectiveProductStock( product ) ) );
-  };
-
-  const matchesPromotion = ( product: AdminProduct ): boolean => {
-    return !onlyOnSale.value || getDiscountPercentageCents( product.priceCents, product.compareAtPriceCents ) !== null;
-  };
-
-  const baseFilteredProducts = computed<AdminProduct[]>( () => {
-    return products.value.filter( ( product ) => {
-      return (
-        matchesSearch( product, debouncedSearchQuery.value )
-        && matchesCategories( product )
-        && matchesStock( product )
-        && matchesPromotion( product )
-      );
-    } );
-  } );
-
-  const statusCounts = computed<Record<StatusTabValue, number>>( () => {
-    const counts: Record<StatusTabValue, number> = {
-      all: baseFilteredProducts.value.length,
-      active: 0,
-      draft: 0,
-      archived: 0
-    };
-
-    for ( const product of baseFilteredProducts.value ) {
-      counts[ product.status ] += 1;
-    }
-
-    return counts;
-  } );
-
-  const filteredProducts = computed<AdminProduct[]>( () => {
-    if ( statusTab.value === 'all' ) {
-      return baseFilteredProducts.value;
-    }
-
-    return baseFilteredProducts.value.filter( ( product ) => product.status === statusTab.value );
-  } );
-
-  const sortedProducts = computed<AdminProduct[]>( () => {
-    const list = [ ...filteredProducts.value ];
-    const direction = sortDirection.value === 'asc' ? 1 : -1;
-
-    list.sort( ( a, b ) => {
-      switch ( sortBy.value ) {
-        case 'name':
-          return a.name.localeCompare( b.name, 'pt-BR' ) * direction;
-        case 'price': {
-          const priceA = getEffectivePriceRangeCents( a ).minCents;
-          const priceB = getEffectivePriceRangeCents( b ).minCents;
-          return ( priceA - priceB ) * direction;
-        }
-        case 'promotion': {
-          const discountA = getDiscountPercentageCents( a.priceCents, a.compareAtPriceCents ) ?? -1;
-          const discountB = getDiscountPercentageCents( b.priceCents, b.compareAtPriceCents ) ?? -1;
-          return ( discountA - discountB ) * direction;
-        }
-        case 'stock': {
-          const stockA = getEffectiveProductStock( a );
-          const stockB = getEffectiveProductStock( b );
-          if ( stockA === null && stockB === null ) {
-            return a.name.localeCompare( b.name, 'pt-BR' );
-          }
-          if ( stockA === null ) {
-            return 1;
-          }
-          if ( stockB === null ) {
-            return -1;
-          }
-          return ( stockA - stockB ) * direction;
-        }
-        case 'status': {
-          const diff = ( STATUS_SORT_ORDER[ a.status ] - STATUS_SORT_ORDER[ b.status ] ) * direction;
-          return diff !== 0 ? diff : a.name.localeCompare( b.name, 'pt-BR' );
-        }
-        case 'createdAt':
-          return ( new Date( a.createdAt ).getTime() - new Date( b.createdAt ).getTime() ) * direction;
-        case 'updatedAt':
-        default:
-          return ( new Date( a.updatedAt ).getTime() - new Date( b.updatedAt ).getTime() ) * direction;
+      appliedFilters = requestedFilters;
+      if ( selectAllMatching.value && response.total !== totalFiltered.value ) {
+        clearSelection();
       }
-    } );
 
-    return list;
-  } );
+      products.value = response.items;
+      totalFiltered.value = response.total;
+      statusCounts.value = response.statusCounts;
+      kpiStats.value = response.kpi;
+      setPageWithoutRefetch( response.page );
 
-  const totalFiltered = computed<number>( () => sortedProducts.value.length );
+      const nextCache = new Map( selectedItemsCache.value );
+      for ( const item of response.items ) {
+        if ( selectAllMatching.value ) {
+          if ( !excludedIds.value.has( item.id ) && ( nextCache.has( item.id ) || nextCache.size < 10 ) ) {
+            nextCache.set( item.id, item );
+          }
+        } else if ( selectedIds.value.has( item.id ) ) {
+          nextCache.set( item.id, item );
+        }
+      }
+      selectedItemsCache.value = nextCache;
 
-  const totalPages = computed<number>( () => {
-    return Math.max( 1, Math.ceil( totalFiltered.value / pageSize.value ) );
-  } );
+      return true;
+    } catch {
+      if ( requestId !== latestProductsRequestId ) {
+        return true;
+      }
 
-  const paginatedProducts = computed<AdminProduct[]>( () => {
-    const startIndex = ( page.value - 1 ) * pageSize.value;
-    return sortedProducts.value.slice( startIndex, startIndex + pageSize.value );
-  } );
+      if ( options?.clearOnError ) {
+        products.value = [];
+        totalFiltered.value = 0;
+        clearSelection();
+      }
+
+      return false;
+    } finally {
+      if ( requestId === latestProductsRequestId ) {
+        isLoading.value = false;
+      }
+    }
+  };
 
   const pageRangeStart = computed<number>( () => {
     if ( totalFiltered.value === 0 ) {
@@ -380,48 +275,12 @@ export const useProductsTable = () => {
     return Math.min( totalFiltered.value, page.value * pageSize.value );
   } );
 
-  const kpiStats = computed<ProductsKpiStats>( () => {
-    let activeCount = 0;
-    let onSale = 0;
-    let discountSum = 0;
-    let lowStock = 0;
-    let outOfStock = 0;
-
-    for ( const product of products.value ) {
-      if ( product.status === 'active' ) {
-        activeCount += 1;
-      }
-
-      const discount = getDiscountPercentageCents( product.priceCents, product.compareAtPriceCents );
-      if ( discount !== null ) {
-        onSale += 1;
-        discountSum += discount;
-      }
-
-      const stockStatus = getStockStatus( getEffectiveProductStock( product ) );
-      if ( stockStatus === 'low_stock' ) {
-        lowStock += 1;
-      } else if ( stockStatus === 'out_of_stock' ) {
-        outOfStock += 1;
-      }
-    }
-
-    return {
-      total: products.value.length,
-      activeCount,
-      onSale,
-      averageDiscount: onSale > 0 ? Math.round( discountSum / onSale ) : 0,
-      lowStock,
-      outOfStock
-    };
-  } );
-
   const activeKpiKey = computed<KpiFilterKey | null>( () => {
     const noExtraFilters = (
       debouncedSearchQuery.value.trim().length === 0
       && statusTab.value === 'all'
-      && selectedCategories.value.length === 0
-      && selectedSubCategories.value.length === 0
+      && selectedCategoryIds.value.length === 0
+      && selectedSubCategoryIds.value.length === 0
     );
 
     if ( !noExtraFilters ) {
@@ -472,28 +331,21 @@ export const useProductsTable = () => {
       } );
     }
 
-    for ( const categorySlug of selectedCategories.value ) {
-      const category = getCategoryBySlug( categorySlug );
+    for ( const categoryId of selectedCategoryIds.value ) {
+      const category = getCategoryById( categoryId );
       chips.push( {
-        key: `cat-${ categorySlug }`,
-        label: `Categoria: ${ category?.name ?? categorySlug }`,
-        onRemove: () => toggleCategory( categorySlug )
+        key: `cat-${ categoryId }`,
+        label: `Categoria: ${ category?.name ?? `#${ categoryId }` }`,
+        onRemove: () => toggleCategory( categoryId )
       } );
     }
 
-    for ( const subKey of selectedSubCategories.value ) {
-      const parsed = parseSubCategoryKey( subKey );
-      if ( !parsed ) {
-        continue;
-      }
-
-      const categoryLabel = getCategoryBySlug( parsed.categorySlug )?.name ?? parsed.categorySlug;
-      const subLabel = getSubCategoryBySlug( parsed.categorySlug, parsed.subCategorySlug )?.name ?? parsed.subCategorySlug;
-
+    for ( const subId of selectedSubCategoryIds.value ) {
+      const located = getSubCategoryById( subId );
       chips.push( {
-        key: `sub-${ subKey }`,
-        label: `${ categoryLabel } › ${ subLabel }`,
-        onRemove: () => toggleSubCategory( parsed.categorySlug, parsed.subCategorySlug )
+        key: `sub-${ subId }`,
+        label: located ? `${ located.category.name } › ${ located.subName }` : `Subcategoria #${ subId }`,
+        onRemove: () => toggleSubCategory( subId )
       } );
     }
 
@@ -518,10 +370,12 @@ export const useProductsTable = () => {
     return chips;
   } );
 
-  const hasActiveFilters = computed<boolean>( () => activeFilterChips.value.length > 0 || debouncedSearchQuery.value.trim().length > 0 );
+  const hasActiveFilters = computed<boolean>( () => {
+    return activeFilterChips.value.length > 0 || debouncedSearchQuery.value.trim().length > 0;
+  } );
 
   // Selection helpers
-  const isRowSelected = ( id: string ): boolean => {
+  const isRowSelected = ( id: number ): boolean => {
     if ( selectAllMatching.value ) {
       return !excludedIds.value.has( id );
     }
@@ -529,19 +383,50 @@ export const useProductsTable = () => {
     return selectedIds.value.has( id );
   };
 
-  const selectedProducts = computed<AdminProduct[]>( () => {
-    return filteredProducts.value.filter( ( product ) => isRowSelected( product.id ) );
+  const selectedCount = computed<number>( () => {
+    if ( selectAllMatching.value ) {
+      return Math.max( 0, totalFiltered.value - excludedIds.value.size );
+    }
+
+    return selectedIds.value.size;
   } );
 
-  const selectedCount = computed<number>( () => selectedProducts.value.length );
+  const previewProducts = computed<ProductListItemDto[]>( () => {
+    const result: ProductListItemDto[] = [];
+    const seen = new Set<number>();
+
+    const pushIfEligible = ( item: ProductListItemDto ) => {
+      if ( seen.has( item.id ) || !isRowSelected( item.id ) ) {
+        return;
+      }
+      seen.add( item.id );
+      result.push( item );
+    };
+
+    for ( const item of products.value ) {
+      pushIfEligible( item );
+      if ( result.length >= 3 ) {
+        return result;
+      }
+    }
+
+    for ( const item of selectedItemsCache.value.values() ) {
+      pushIfEligible( item );
+      if ( result.length >= 3 ) {
+        return result;
+      }
+    }
+
+    return result;
+  } );
 
   const pageSelectionState = computed<boolean | 'indeterminate'>( () => {
-    if ( paginatedProducts.value.length === 0 ) {
+    if ( products.value.length === 0 ) {
       return false;
     }
 
     let checkedCount = 0;
-    for ( const product of paginatedProducts.value ) {
+    for ( const product of products.value ) {
       if ( isRowSelected( product.id ) ) {
         checkedCount += 1;
       }
@@ -551,7 +436,7 @@ export const useProductsTable = () => {
       return false;
     }
 
-    if ( checkedCount === paginatedProducts.value.length ) {
+    if ( checkedCount === products.value.length ) {
       return true;
     }
 
@@ -560,35 +445,63 @@ export const useProductsTable = () => {
 
   const showSelectAllBanner = computed<boolean>( () => {
     return (
-      paginatedProducts.value.length > 0
+      products.value.length > 0
       && pageSelectionState.value === true
-      && ( selectAllMatching.value || totalFiltered.value > paginatedProducts.value.length )
+      && ( selectAllMatching.value || totalFiltered.value > products.value.length )
     );
   } );
 
-  const toggleRow = ( id: string ) => {
+  const clearSelection = () => {
+    selectAllMatching.value = false;
+    selectedIds.value = new Set();
+    excludedIds.value = new Set();
+    selectedItemsCache.value = new Map();
+  };
+
+  const toggleRow = ( id: number ) => {
+    const pageItem = products.value.find( ( item ) => item.id === id );
+
     if ( selectAllMatching.value ) {
       const next = new Set( excludedIds.value );
       if ( next.has( id ) ) {
         next.delete( id );
+        if ( pageItem ) {
+          const nextCache = new Map( selectedItemsCache.value );
+          if ( nextCache.has( id ) || nextCache.size < 10 ) {
+            nextCache.set( id, pageItem );
+            selectedItemsCache.value = nextCache;
+          }
+        }
       } else {
         next.add( id );
       }
+
+      if ( next.size >= totalFiltered.value ) {
+        clearSelection();
+        return;
+      }
+
       excludedIds.value = next;
       return;
     }
 
     const next = new Set( selectedIds.value );
+    const nextCache = new Map( selectedItemsCache.value );
     if ( next.has( id ) ) {
       next.delete( id );
+      nextCache.delete( id );
     } else {
       next.add( id );
+      if ( pageItem ) {
+        nextCache.set( id, pageItem );
+      }
     }
     selectedIds.value = next;
+    selectedItemsCache.value = nextCache;
   };
 
   const toggleCurrentPage = () => {
-    if ( paginatedProducts.value.length === 0 ) {
+    if ( products.value.length === 0 ) {
       return;
     }
 
@@ -596,66 +509,82 @@ export const useProductsTable = () => {
 
     if ( selectAllMatching.value ) {
       const nextExcluded = new Set( excludedIds.value );
-      for ( const product of paginatedProducts.value ) {
+      const nextCache = new Map( selectedItemsCache.value );
+
+      for ( const product of products.value ) {
         if ( shouldSelectAllOnPage ) {
           nextExcluded.delete( product.id );
+          if ( nextCache.has( product.id ) || nextCache.size < 10 ) {
+            nextCache.set( product.id, product );
+          }
         } else {
           nextExcluded.add( product.id );
         }
       }
 
-      if ( nextExcluded.size >= filteredProducts.value.length ) {
+      if ( nextExcluded.size >= totalFiltered.value ) {
         clearSelection();
       } else {
         excludedIds.value = nextExcluded;
+        selectedItemsCache.value = nextCache;
       }
       return;
     }
 
     const nextSelected = new Set( selectedIds.value );
-    for ( const product of paginatedProducts.value ) {
+    const nextCache = new Map( selectedItemsCache.value );
+    for ( const product of products.value ) {
       if ( shouldSelectAllOnPage ) {
         nextSelected.add( product.id );
+        nextCache.set( product.id, product );
       } else {
         nextSelected.delete( product.id );
+        nextCache.delete( product.id );
       }
     }
     selectedIds.value = nextSelected;
+    selectedItemsCache.value = nextCache;
   };
 
   const selectAllFiltered = () => {
     selectAllMatching.value = true;
     excludedIds.value = new Set();
     selectedIds.value = new Set();
-  };
-
-  const clearSelection = () => {
-    selectAllMatching.value = false;
-    selectedIds.value = new Set();
-    excludedIds.value = new Set();
+    const nextCache = new Map<number, ProductListItemDto>();
+    for ( const item of products.value.slice( 0, 10 ) ) {
+      nextCache.set( item.id, item );
+    }
+    selectedItemsCache.value = nextCache;
   };
 
   // Filter & sort actions
-  const toggleCategory = ( slug: string ) => {
-    if ( selectedCategories.value.includes( slug ) ) {
-      selectedCategories.value = selectedCategories.value.filter( ( item ) => item !== slug );
-      const prefix = `${ slug }:`;
-      selectedSubCategories.value = selectedSubCategories.value.filter( ( item ) => !item.startsWith( prefix ) );
+  const toggleCategory = ( categoryId: number ) => {
+    if ( selectedCategoryIds.value.includes( categoryId ) ) {
+      selectedCategoryIds.value = selectedCategoryIds.value.filter( ( id ) => id !== categoryId );
+      const category = getCategoryById( categoryId );
+      if ( category && category.subCategories.length > 0 ) {
+        const subIdSet = new Set( category.subCategories.map( ( sub ) => sub.id ) );
+        selectedSubCategoryIds.value = selectedSubCategoryIds.value.filter( ( id ) => !subIdSet.has( id ) );
+      }
     } else {
-      selectedCategories.value = [ ...selectedCategories.value, slug ];
+      selectedCategoryIds.value = [ ...selectedCategoryIds.value, categoryId ];
     }
   };
 
-  const toggleSubCategory = ( categorySlug: string, subCategorySlug: string ) => {
-    const key = makeSubCategoryKey( categorySlug, subCategorySlug );
-    if ( selectedSubCategories.value.includes( key ) ) {
-      selectedSubCategories.value = selectedSubCategories.value.filter( ( item ) => item !== key );
+  const toggleSubCategory = ( subCategoryId: number ) => {
+    if ( selectedSubCategoryIds.value.includes( subCategoryId ) ) {
+      selectedSubCategoryIds.value = selectedSubCategoryIds.value.filter( ( id ) => id !== subCategoryId );
     } else {
-      selectedSubCategories.value = [ ...selectedSubCategories.value, key ];
+      selectedSubCategoryIds.value = [ ...selectedSubCategoryIds.value, subCategoryId ];
     }
   };
 
-  const toggleStockStatus = ( status: StockStatus ) => {
+  const clearCategories = () => {
+    selectedCategoryIds.value = [];
+    selectedSubCategoryIds.value = [];
+  };
+
+  const toggleStockStatus = ( status: ProductStockStatus ) => {
     if ( selectedStockStatuses.value.includes( status ) ) {
       selectedStockStatuses.value = selectedStockStatuses.value.filter( ( item ) => item !== status );
     } else {
@@ -667,8 +596,8 @@ export const useProductsTable = () => {
     searchQuery.value = '';
     debouncedSearchQuery.value = '';
     statusTab.value = 'all';
-    selectedCategories.value = [];
-    selectedSubCategories.value = [];
+    selectedCategoryIds.value = [];
+    selectedSubCategoryIds.value = [];
     selectedStockStatuses.value = [];
     onlyOnSale.value = false;
   };
@@ -690,7 +619,7 @@ export const useProductsTable = () => {
     }
   };
 
-  const toggleSort = ( column: SortColumn ) => {
+  const toggleSort = ( column: ProductSortColumn ) => {
     if ( sortBy.value === column ) {
       sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc';
     } else {
@@ -710,277 +639,203 @@ export const useProductsTable = () => {
     storedColumns.value = { ...DEFAULT_VISIBLE_COLUMNS };
   };
 
-  // Keep page & selection synchronized when filters or deletions happen
+  // Keep server list synchronized with filter, sort, and pagination changes
   watch(
     [
       debouncedSearchQuery,
       statusTab,
-      selectedCategories,
-      selectedSubCategories,
+      selectedCategoryIds,
+      selectedSubCategoryIds,
       selectedStockStatuses,
       onlyOnSale
     ],
     () => {
-      page.value = 1;
+      setPageWithoutRefetch( 1 );
       clearSelection();
+      void loadProducts( { clearOnError: true } );
     }
   );
 
-  watch( pageSize, () => {
-    page.value = 1;
+  watch( [ sortBy, sortDirection, pageSize ], () => {
+    setPageWithoutRefetch( 1 );
+    void loadProducts();
   } );
 
-  watch( totalPages, ( nextTotal ) => {
-    if ( page.value > nextTotal ) {
-      page.value = Math.max( 1, nextTotal );
+  watch( page, () => {
+    if ( suppressNextPageWatch ) {
+      suppressNextPageWatch = false;
+      return;
     }
+    void loadProducts();
   } );
 
-  // Row mutations
-  const duplicateProduct = ( id: string ): AdminProduct | null => {
-    return store.duplicateProductById( id );
-  };
-
-  const updateProductStatus = ( id: string, status: ProductStatus ): AdminProduct | null => {
-    return store.patchProduct( id, ( item, nowIso ) => ( {
-      ...item,
-      status,
-      updatedAt: nowIso
-    } ) );
-  };
-
-  const quickUpdateProduct = ( id: string, payload: QuickEditProductPayload ): AdminProduct | null => {
-    const target = store.getProductById( id );
-    if ( !target ) {
-      return null;
+  const buildBulkSelection = (): ProductBulkSelection => {
+    if ( selectAllMatching.value ) {
+      return {
+        mode: 'filtered',
+        filters: appliedFilters,
+        ...( excludedIds.value.size > 0 ? { excludedIds: Array.from( excludedIds.value ) } : {} )
+      };
     }
 
-    const nextPriceCents = clampCents( payload.priceCents );
-    const nextCompareAtPriceCents = payload.compareAtPriceCents !== undefined && payload.compareAtPriceCents > nextPriceCents
-      ? clampCents( payload.compareAtPriceCents )
-      : undefined;
-
-    const remainingSecondaryCategories = target.categories
-      .filter( ( cat ) => !cat.isPrimary && cat.categorySlug !== payload.categorySlug )
-      .map( ( cat ) => ( { ...cat, isPrimary: false, primarySubCategorySlug: undefined, subCategorySlugs: [ ...cat.subCategorySlugs ] } ) );
-
-    const nextPrimaryCategory: ProductCategoryAssignment = {
-      categorySlug: payload.categorySlug,
-      subCategorySlugs: payload.subCategorySlug ? [ payload.subCategorySlug ] : [],
-      isPrimary: true,
-      primarySubCategorySlug: payload.subCategorySlug || undefined
+    return {
+      mode: 'ids',
+      ids: Array.from( selectedIds.value )
     };
-
-    return store.patchProduct( id, ( item, nowIso ) => ( {
-      ...item,
-      name: payload.name.trim() || item.name,
-      sku: item.hasVariants ? undefined : ( payload.sku?.trim() || item.sku ),
-      categories: [ nextPrimaryCategory, ...remainingSecondaryCategories ],
-      priceCents: item.hasVariants ? item.priceCents : nextPriceCents,
-      compareAtPriceCents: item.hasVariants ? item.compareAtPriceCents : nextCompareAtPriceCents,
-      stock: item.hasVariants ? getEffectiveProductStock( item ) : ( payload.stock === null ? null : Math.max( 0, Math.round( payload.stock ) ) ),
-      status: payload.status,
-      updatedAt: nowIso
-    } ) );
   };
 
-  const deleteProduct = ( id: string ): AdminProduct | null => {
-    const removed = store.deleteProduct( id );
-    if ( !removed ) {
-      return null;
+  // Single-product mutations
+  const runSingleMutation = async <T>(
+    action: () => Promise<T>,
+    fallbackError: string,
+    options?: { mapConflictAsSku?: boolean }
+  ): Promise<ProductMutationResult<T>> => {
+    if ( isMutating.value ) {
+      return { ok: false, errorMessage: 'Outra operação está em andamento.' };
     }
 
-    if ( selectedIds.value.has( id ) ) {
-      const next = new Set( selectedIds.value );
-      next.delete( id );
-      selectedIds.value = next;
+    isMutating.value = true;
+    try {
+      const data = await action();
+      if ( selectAllMatching.value ) {
+        clearSelection();
+      }
+      const refreshed = await loadProducts();
+      return { ok: true, data, refreshFailed: !refreshed };
+    } catch ( error ) {
+      if ( options?.mapConflictAsSku && axios.isAxiosError( error ) && error.response?.status === 409 ) {
+        return {
+          ok: false,
+          errorMessage: 'Já existe outro produto ou variação com este SKU.',
+          isSkuConflict: true
+        };
+      }
+      return { ok: false, errorMessage: extractApiErrorMessage( error, fallbackError ) };
+    } finally {
+      isMutating.value = false;
     }
+  };
 
-    if ( excludedIds.value.has( id ) ) {
-      const next = new Set( excludedIds.value );
-      next.delete( id );
-      excludedIds.value = next;
-    }
+  const duplicateProduct = ( id: number ) => {
+    return runSingleMutation(
+      () => duplicateProductApi( id ),
+      'Não foi possível duplicar o produto.'
+    );
+  };
 
-    return removed;
+  const updateProductStatus = ( id: number, status: ProductStatus ) => {
+    return runSingleMutation(
+      () => updateProductStatusApi( id, { status } ),
+      'Não foi possível atualizar o status do produto.'
+    );
+  };
+
+  const quickUpdateProduct = ( id: number, payload: QuickUpdateProductRequest ) => {
+    return runSingleMutation(
+      () => quickUpdateProductApi( id, payload ),
+      'Não foi possível atualizar o produto.',
+      { mapConflictAsSku: true }
+    );
+  };
+
+  const deleteProduct = ( id: number ) => {
+    return runSingleMutation(
+      async () => {
+        await deleteProductApi( id );
+
+        if ( selectedIds.value.has( id ) ) {
+          const next = new Set( selectedIds.value );
+          next.delete( id );
+          selectedIds.value = next;
+        }
+
+        if ( excludedIds.value.has( id ) ) {
+          const next = new Set( excludedIds.value );
+          next.delete( id );
+          excludedIds.value = next;
+        }
+
+        if ( selectedItemsCache.value.has( id ) ) {
+          const nextCache = new Map( selectedItemsCache.value );
+          nextCache.delete( id );
+          selectedItemsCache.value = nextCache;
+        }
+      },
+      'Não foi possível excluir o produto.'
+    );
   };
 
   // Bulk mutations
-  const getTargetIdSet = (): Set<string> => {
-    return new Set( selectedProducts.value.map( ( item ) => item.id ) );
-  };
-
-  const mutateSelectedProducts = ( updater: ( item: AdminProduct, nowIso: string ) => AdminProduct ): number => {
-    const targetIds = getTargetIdSet();
-    if ( targetIds.size === 0 ) {
-      return 0;
+  const runBulkMutation = async (
+    action: ( selection: ProductBulkSelection ) => Promise<{ affectedCount: number }>,
+    fallbackError: string
+  ): Promise<ProductMutationResult<number>> => {
+    if ( selectedCount.value === 0 || isMutating.value ) {
+      return { ok: false, errorMessage: fallbackError };
     }
 
-    const nowIso = new Date().toISOString();
-    products.value = products.value.map( ( item ) => (
-      targetIds.has( item.id ) ? updater( item, nowIso ) : item
-    ) );
-
-    clearSelection();
-    return targetIds.size;
-  };
-
-  const bulkUpdateStatus = ( status: ProductStatus ): number => {
-    return mutateSelectedProducts( ( item, nowIso ) => ( {
-      ...item,
-      status,
-      updatedAt: nowIso
-    } ) );
-  };
-
-  const bulkUpdatePrice = ( mode: BulkPriceMode, value: number ): number => {
-    return mutateSelectedProducts( ( item, nowIso ) => {
-      if ( !item.hasVariants ) {
-        const nextPriceCents = calculateNextPriceCents( item.priceCents, mode, value );
-        const nextCompareAtPriceCents = item.compareAtPriceCents !== undefined && item.compareAtPriceCents > nextPriceCents
-          ? item.compareAtPriceCents
-          : undefined;
-
-        return {
-          ...item,
-          priceCents: nextPriceCents,
-          compareAtPriceCents: nextCompareAtPriceCents,
-          updatedAt: nowIso
-        };
-      }
-
-      const nextVariants = item.variants.map( ( variant ) => {
-        const nextPriceCents = calculateNextPriceCents( variant.priceCentsOverride ?? item.priceCents, mode, value );
-        const nextCompareAt = variant.compareAtPriceCentsOverride != null && variant.compareAtPriceCentsOverride > nextPriceCents
-          ? variant.compareAtPriceCentsOverride
-          : null;
-
-        return {
-          ...variant,
-          priceCentsOverride: nextPriceCents,
-          compareAtPriceCentsOverride: nextCompareAt
-        };
-      } );
-
-      const { priceCents, compareAtPriceCents } = resolveLowestVariantPricing( nextVariants );
-
-      return {
-        ...item,
-        variants: nextVariants,
-        priceCents,
-        compareAtPriceCents,
-        updatedAt: nowIso
-      };
-    } );
-  };
-
-  const bulkUpdatePromotion = ( mode: BulkPromotionMode, discountPercent = 10 ): number => {
-    return mutateSelectedProducts( ( item, nowIso ) => {
-      if ( !item.hasVariants ) {
-        const { priceCents, compareAtPriceCents } = calculateNextPromotionPriceCents(
-          item.priceCents,
-          item.compareAtPriceCents,
-          mode,
-          discountPercent
-        );
-
-        return {
-          ...item,
-          priceCents,
-          compareAtPriceCents,
-          updatedAt: nowIso
-        };
-      }
-
-      const nextVariants = item.variants.map( ( variant ) => {
-        const { priceCents, compareAtPriceCents } = calculateNextPromotionPriceCents(
-          variant.priceCentsOverride ?? item.priceCents,
-          variant.compareAtPriceCentsOverride ?? undefined,
-          mode,
-          discountPercent
-        );
-
-        return {
-          ...variant,
-          priceCentsOverride: priceCents,
-          compareAtPriceCentsOverride: compareAtPriceCents ?? null
-        };
-      } );
-
-      const { priceCents, compareAtPriceCents } = resolveLowestVariantPricing( nextVariants );
-
-      return {
-        ...item,
-        variants: nextVariants,
-        priceCents,
-        compareAtPriceCents,
-        updatedAt: nowIso
-      };
-    } );
-  };
-
-  const bulkUpdateStock = ( mode: BulkStockMode, value = 0 ): number => {
-    return mutateSelectedProducts( ( item, nowIso ) => {
-      if ( !item.hasVariants ) {
-        return {
-          ...item,
-          stock: calculateNextStock( item.stock, mode, value ),
-          updatedAt: nowIso
-        };
-      }
-
-      const nextVariants = item.variants.map( ( variant ) => ( {
-        ...variant,
-        stock: calculateNextStock( variant.stock, mode, value )
-      } ) );
-
-      return {
-        ...item,
-        variants: nextVariants,
-        stock: getEffectiveProductStock( { hasVariants: true, variants: nextVariants, stock: mode === 'untracked' ? null : 0 } ),
-        updatedAt: nowIso
-      };
-    } );
-  };
-
-  const bulkUpdateCategory = ( categorySlug: string, subCategorySlug: string ): number => {
-    const category = getCategoryBySlug( categorySlug );
-    if ( !category ) {
-      return 0;
+    isMutating.value = true;
+    try {
+      const { affectedCount } = await action( buildBulkSelection() );
+      clearSelection();
+      const refreshed = await loadProducts();
+      return { ok: true, data: affectedCount, refreshFailed: !refreshed };
+    } catch ( error ) {
+      return { ok: false, errorMessage: extractApiErrorMessage( error, fallbackError ) };
+    } finally {
+      isMutating.value = false;
     }
-
-    const subCategory = subCategorySlug ? getSubCategoryBySlug( categorySlug, subCategorySlug ) : undefined;
-
-    return mutateSelectedProducts( ( item, nowIso ) => {
-      const remainingSecondary = item.categories
-        .filter( ( cat ) => !cat.isPrimary && cat.categorySlug !== category.slug )
-        .map( ( cat ) => ( { ...cat, isPrimary: false, primarySubCategorySlug: undefined, subCategorySlugs: [ ...cat.subCategorySlugs ] } ) );
-
-      const primaryAssignment: ProductCategoryAssignment = {
-        categorySlug: category.slug,
-        subCategorySlugs: subCategory ? [ subCategory.slug ] : [],
-        isPrimary: true,
-        primarySubCategorySlug: subCategory ? subCategory.slug : undefined
-      };
-
-      return {
-        ...item,
-        categories: [ primaryAssignment, ...remainingSecondary ],
-        updatedAt: nowIso
-      };
-    } );
   };
 
-  const bulkDelete = (): number => {
-    const targetIds = getTargetIdSet();
-    if ( targetIds.size === 0 ) {
-      return 0;
-    }
-
-    const removedCount = store.deleteProductsByIds( targetIds );
-    clearSelection();
-    return removedCount;
+  const bulkUpdateStatus = ( status: ProductStatus ) => {
+    return runBulkMutation(
+      ( selection ) => bulkUpdateProductStatusApi( { selection, status } ),
+      'Não foi possível atualizar o status dos produtos.'
+    );
   };
 
-  return { products, searchQuery, isSearchPending, statusTab, selectedCategories, selectedSubCategories, selectedStockStatuses, onlyOnSale, statusCounts, kpiStats, activeKpiKey, activeFilterChips, hasActiveFilters, sortBy, sortDirection, visibleColumns, columnOptions, page, pageSize, totalFiltered, paginatedProducts, pageRangeStart, pageRangeEnd, selectedProducts, selectedCount, selectAllMatching, pageSelectionState, showSelectAllBanner, isRowSelected, toggleRow, toggleCurrentPage, selectAllFiltered, clearSelection, toggleCategory, toggleSubCategory, toggleStockStatus, toggleKpiFilter, clearAllFilters, toggleSort, toggleColumnVisibility, resetVisibleColumns, duplicateProduct, updateProductStatus, quickUpdateProduct, deleteProduct, bulkUpdateStatus, bulkUpdatePrice, bulkUpdatePromotion, bulkUpdateStock, bulkUpdateCategory, bulkDelete };
+  const bulkUpdatePrice = ( mode: ProductBulkPriceMode, value: number ) => {
+    return runBulkMutation(
+      ( selection ) => bulkUpdateProductPriceApi( { selection, mode, value } ),
+      'Não foi possível atualizar os preços dos produtos.'
+    );
+  };
+
+  const bulkUpdatePromotion = ( mode: ProductBulkPromotionMode, discountPercent?: number ) => {
+    return runBulkMutation(
+      ( selection ) => bulkUpdateProductPromotionApi( {
+        selection,
+        mode,
+        ...( mode === 'apply-percent' ? { discountPercent } : {} )
+      } ),
+      'Não foi possível atualizar as promoções dos produtos.'
+    );
+  };
+
+  const bulkUpdateStock = ( mode: ProductBulkStockMode, value?: number ) => {
+    return runBulkMutation(
+      ( selection ) => bulkUpdateProductStockApi( {
+        selection,
+        mode,
+        ...( mode !== 'out-of-stock' && mode !== 'untracked' ? { value } : {} )
+      } ),
+      'Não foi possível atualizar o estoque dos produtos.'
+    );
+  };
+
+  const bulkUpdateCategory = ( categoryId: number, subCategoryId: number | null ) => {
+    return runBulkMutation(
+      ( selection ) => bulkUpdateProductCategoryApi( { selection, categoryId, subCategoryId } ),
+      'Não foi possível atualizar a categoria dos produtos.'
+    );
+  };
+
+  const bulkDelete = () => {
+    return runBulkMutation(
+      ( selection ) => bulkDeleteProductsApi( { selection } ),
+      'Não foi possível excluir os produtos selecionados.'
+    );
+  };
+
+  return { products, categories, isLoading, isMutating, loadCategories, loadProducts, searchQuery, isSearchPending, statusTab, selectedCategoryIds, selectedSubCategoryIds, selectedStockStatuses, onlyOnSale, statusCounts, kpiStats, activeKpiKey, activeFilterChips, hasActiveFilters, sortBy, sortDirection, visibleColumns, columnOptions, page, pageSize, totalFiltered, pageRangeStart, pageRangeEnd, selectedCount, previewProducts, selectAllMatching, pageSelectionState, showSelectAllBanner, isRowSelected, toggleRow, toggleCurrentPage, selectAllFiltered, clearSelection, toggleCategory, toggleSubCategory, clearCategories, toggleStockStatus, toggleKpiFilter, clearAllFilters, toggleSort, toggleColumnVisibility, resetVisibleColumns, duplicateProduct, updateProductStatus, quickUpdateProduct, deleteProduct, bulkUpdateStatus, bulkUpdatePrice, bulkUpdatePromotion, bulkUpdateStock, bulkUpdateCategory, bulkDelete };
 };

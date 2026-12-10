@@ -78,13 +78,16 @@
 
             <TableCell class="min-w-[280px] max-w-[460px]">
               <div class="flex items-center gap-3 min-w-0">
-                <img class="size-11 rounded-lg border border-gold-light/35 bg-surface/60 object-cover shrink-0 shadow-warm-sm" loading="lazy" :src="row.coverUrl" :alt="row.product.name" />
+                <img class="size-11 rounded-lg border border-gold-light/35 bg-surface/60 object-cover shrink-0 shadow-warm-sm" loading="lazy" v-if="row.product.coverImageUrl" :src="row.product.coverImageUrl" :alt="row.product.name" />
+                <div class="size-11 rounded-lg border border-gold-light/35 bg-surface/60 flex items-center justify-center shrink-0 shadow-warm-sm text-muted-foreground/70" aria-hidden="true" v-else>
+                  <Package class="size-5" />
+                </div>
 
                 <div class="min-w-0 flex-1 space-y-0.5">
                   <div class="flex items-center gap-1.5 min-w-0">
                     <Tooltip>
                       <TooltipTrigger :as-child="true">
-                        <RouterLink class="min-w-0 truncate text-left text-sm font-semibold text-foreground hover:text-gold-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm cursor-pointer" :to="{ name: 'product-edit', params: { id: row.product.id } }">
+                        <RouterLink class="min-w-0 truncate text-left text-sm font-semibold text-foreground hover:text-gold-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm cursor-pointer" :to="{ name: 'product-edit', params: { id: String( row.product.id ) } }">
                           {{ row.product.name }}
                         </RouterLink>
                       </TooltipTrigger>
@@ -114,7 +117,7 @@
                       <TooltipTrigger :as-child="true">
                         <span class="inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-foreground/80 cursor-default">
                           <Layers class="size-3 text-gold-dark" aria-hidden="true" />
-                          {{ row.product.variants.length }} {{ row.product.variants.length === 1 ? 'variação' : 'variações' }}
+                          {{ row.product.variantCount }} {{ row.product.variantCount === 1 ? 'variação' : 'variações' }}
                         </span>
                       </TooltipTrigger>
 
@@ -131,24 +134,24 @@
               <div class="space-y-0.5">
                 <div class="flex items-center gap-1.5">
                   <p class="text-sm font-medium text-foreground leading-snug">
-                    {{ row.categoryLabels.categoryLabel }}
+                    {{ row.categorySummary.categoryLabel }}
                   </p>
 
-                  <Tooltip v-if="row.categoryLabels.extraCategoryCount > 0">
+                  <Tooltip v-if="row.categorySummary.extraCategoryCount > 0">
                     <TooltipTrigger :as-child="true">
                       <Badge variant="outline" class="rounded-full border-gold-light/60 bg-surface px-1.5 py-0 text-[10px] font-semibold text-gold-dark tabular-nums">
-                        +{{ row.categoryLabels.extraCategoryCount }}
+                        +{{ row.categorySummary.extraCategoryCount }}
                       </Badge>
                     </TooltipTrigger>
 
                     <TooltipContent side="top" align="start" class="max-w-xs whitespace-normal break-words">
-                      {{ row.categoryLabels.allCategoryLabels.join( ' • ' ) }}
+                      {{ row.categorySummary.allCategoryLabels.join( ' • ' ) }}
                     </TooltipContent>
                   </Tooltip>
                 </div>
 
                 <p class="text-xs text-muted-foreground leading-snug">
-                  {{ row.categoryLabels.subCategoryLabel }}
+                  {{ row.categorySummary.subCategoryLabel }}
                 </p>
               </div>
             </TableCell>
@@ -156,19 +159,19 @@
             <TableCell class="text-left whitespace-nowrap" v-if="visibleColumns.price">
               <div class="space-y-0.5 tabular-nums">
                 <p class="text-sm font-semibold text-foreground">
-                  <span class="text-[11px] font-normal text-muted-foreground mr-1" v-if="row.priceRange.hasRange">A partir de</span>
-                  {{ formatCurrencyCents( row.priceRange.minCents ) }}
+                  <span class="text-[11px] font-normal text-muted-foreground mr-1" v-if="row.product.hasPriceRange">A partir de</span>
+                  {{ formatCurrencyCents( row.product.minPriceCents ) }}
                 </p>
-                <p class="text-xs text-muted-foreground line-through" v-if="row.discountPercent !== null && row.product.compareAtPriceCents !== undefined">
+                <p class="text-xs text-muted-foreground line-through" v-if="row.product.discountPercent !== null && row.product.compareAtPriceCents !== null">
                   {{ formatCurrencyCents( row.product.compareAtPriceCents ) }}
                 </p>
               </div>
             </TableCell>
 
             <TableCell class="text-center whitespace-nowrap" v-if="visibleColumns.promotion">
-              <Badge variant="outline" class="rounded-full border-gold-light bg-primary/15 px-2.5 py-0.5 text-[11px] font-semibold text-gold-dark tabular-nums" v-if="row.discountPercent !== null">
+              <Badge variant="outline" class="rounded-full border-gold-light bg-primary/15 px-2.5 py-0.5 text-[11px] font-semibold text-gold-dark tabular-nums" v-if="row.product.discountPercent !== null">
                 <Tag class="size-3" aria-hidden="true" />
-                -{{ row.discountPercent }}% &middot; Em oferta
+                -{{ row.product.discountPercent }}% &middot; Em oferta
               </Badge>
               <span class="text-xs text-muted-foreground/75" v-else>
                 &mdash;
@@ -177,8 +180,8 @@
 
             <TableCell class="text-center whitespace-nowrap" v-if="visibleColumns.stock">
               <div class="inline-flex items-center justify-center gap-2">
-                <span class="text-xs sm:text-sm font-semibold text-foreground tabular-nums min-w-[46px]" v-if="row.effectiveStock !== null">
-                  {{ row.effectiveStock }} un.
+                <span class="text-xs sm:text-sm font-semibold text-foreground tabular-nums min-w-[46px]" v-if="row.product.stock !== null">
+                  {{ row.product.stock }} un.
                 </span>
 
                 <Badge variant="outline" class="rounded-full px-2 py-0.5 text-[11px] font-medium" :class="row.stockMeta.badgeClass">
@@ -212,7 +215,7 @@
             <TableCell class="pr-4 text-right">
               <DropdownMenu>
                 <DropdownMenuTrigger :as-child="true">
-                  <Button type="button" variant="ghost" size="icon-sm" class="rounded-lg text-muted-foreground hover:text-gold-dark hover:bg-surface cursor-pointer" :aria-label="`Ações para ${ row.product.name }`">
+                  <Button type="button" variant="ghost" size="icon-sm" class="rounded-lg text-muted-foreground hover:text-gold-dark hover:bg-surface cursor-pointer" :disabled="isMutating" :aria-label="`Ações para ${ row.product.name }`">
                     <MoreHorizontal class="size-4" aria-hidden="true" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -262,6 +265,12 @@
           </TableRow>
         </template>
 
+        <TableEmpty :colspan="totalColumnCount" v-else-if="isLoading">
+          <div class="py-10 text-center text-xs text-muted-foreground">
+            Carregando produtos...
+          </div>
+        </TableEmpty>
+
         <TableEmpty :colspan="totalColumnCount" v-else>
           <Empty class="w-full max-w-lg border-none bg-transparent py-8">
             <EmptyHeader>
@@ -300,8 +309,9 @@
 <script setup lang="ts">
   import type { Component } from 'vue';
   import { computed } from 'vue';
-  import { Archive, ArrowDown, ArrowUp, ArrowUpDown, Check, CheckCircle2, Copy, FileEdit, FilePenLine, Layers, Minus, MoreHorizontal, PackageSearch, PanelRightOpen, Plus, Tag, Trash2 } from '@lucide/vue';
+  import { Archive, ArrowDown, ArrowUp, ArrowUpDown, Check, CheckCircle2, Copy, FileEdit, FilePenLine, Layers, Minus, MoreHorizontal, Package, PackageSearch, PanelRightOpen, Plus, Tag, Trash2 } from '@lucide/vue';
   import { RouterLink } from 'vue-router';
+  import type { ProductListItemDto, ProductSortColumn, ProductSortDirection, ProductStatus } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
   import { Checkbox } from '@sagrada-familia/ui/checkbox';
@@ -309,49 +319,41 @@
   import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
   import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@/components/ui/table';
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-  import { useCatalogStore } from '@/composables/useCatalogStore';
-  import type { SortColumn, SortDirection, ToggleableColumnKey } from '@/composables/useProductsTable';
-  import { formatCurrencyCents, formatRelativeTimespan, formatShortDate, formatTime, getCoverImageUrl, getDiscountPercentageCents, getEffectivePriceRangeCents, getEffectiveProductStock, getPrimaryCategoryLabels, getProductAllSkus, getProductStatusMeta, getStockStatusMeta, type AdminProduct, type ProductStatus } from '@/data/products';
+  import type { ToggleableColumnKey } from '@/composables/useProductsTable';
+  import { formatCurrencyCents, formatRelativeTimespan, formatShortDate, formatTime, getPrimaryCategorySummary, getProductAllSkus, getProductStatusMeta, getStockStatusMeta } from '@/lib/products';
 
   const props = defineProps<{
-    products: AdminProduct[];
-    sortBy: SortColumn;
-    sortDirection: SortDirection;
+    products: ProductListItemDto[];
+    sortBy: ProductSortColumn;
+    sortDirection: ProductSortDirection;
     visibleColumns: Record<ToggleableColumnKey, boolean>;
     pageSelectionState: boolean | 'indeterminate';
-    isRowSelected: ( id: string ) => boolean;
+    isRowSelected: ( id: number ) => boolean;
     hasActiveFilters: boolean;
+    isLoading?: boolean;
+    isMutating?: boolean;
   }>();
 
   const emit = defineEmits<{
-    toggleSort: [ column: SortColumn ];
+    toggleSort: [ column: ProductSortColumn ];
     togglePageSelection: [];
-    toggleRowSelection: [ id: string ];
-    view: [ product: AdminProduct ];
-    edit: [ product: AdminProduct ];
-    duplicate: [ product: AdminProduct ];
-    changeStatus: [ product: AdminProduct, status: ProductStatus ];
-    delete: [ product: AdminProduct ];
+    toggleRowSelection: [ id: number ];
+    view: [ product: ProductListItemDto ];
+    edit: [ product: ProductListItemDto ];
+    duplicate: [ product: ProductListItemDto ];
+    changeStatus: [ product: ProductListItemDto, status: ProductStatus ];
+    delete: [ product: ProductListItemDto ];
     clearFilters: [];
   }>();
 
-  const { categories } = useCatalogStore();
-
   const rows = computed( () => {
-    return props.products.map( ( product ) => {
-      const effectiveStock = getEffectiveProductStock( product );
-      return {
-        product,
-        coverUrl: getCoverImageUrl( product ),
-        allSkus: getProductAllSkus( product ),
-        categoryLabels: getPrimaryCategoryLabels( product, categories.value ),
-        priceRange: getEffectivePriceRangeCents( product ),
-        discountPercent: getDiscountPercentageCents( product.priceCents, product.compareAtPriceCents ),
-        effectiveStock,
-        stockMeta: getStockStatusMeta( effectiveStock ),
-        statusMeta: getProductStatusMeta( product.status )
-      };
-    } );
+    return props.products.map( ( product ) => ( {
+      product,
+      allSkus: getProductAllSkus( product ),
+      categorySummary: getPrimaryCategorySummary( product ),
+      stockMeta: getStockStatusMeta( product.stock ),
+      statusMeta: getProductStatusMeta( product.status )
+    } ) );
   } );
 
   const totalColumnCount = computed( () => {
@@ -359,7 +361,7 @@
     return 3 + toggleableVisible;
   } );
 
-  const getSortIcon = ( column: SortColumn ): Component => {
+  const getSortIcon = ( column: ProductSortColumn ): Component => {
     if ( props.sortBy !== column ) {
       return ArrowUpDown;
     }
@@ -367,7 +369,7 @@
     return props.sortDirection === 'asc' ? ArrowUp : ArrowDown;
   };
 
-  const getAriaSort = ( column: SortColumn ): 'ascending' | 'descending' | 'none' => {
+  const getAriaSort = ( column: ProductSortColumn ): 'ascending' | 'descending' | 'none' => {
     if ( props.sortBy !== column ) {
       return 'none';
     }

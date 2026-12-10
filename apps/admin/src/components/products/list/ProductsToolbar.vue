@@ -67,32 +67,32 @@
               </button>
             </div>
 
-            <ul class="space-y-1 max-h-72 overflow-y-auto pr-1">
-              <li v-for="category in categories" :key="category.slug">
+            <ul class="space-y-1 max-h-72 overflow-y-auto pr-1" v-if="categories.length > 0">
+              <li v-for="category in categories" :key="category.id">
                 <div class="flex items-center justify-between gap-1 rounded-lg px-2 py-1.5 hover:bg-surface/75 transition-colors">
-                  <label class="flex flex-1 items-center gap-2.5 min-w-0 cursor-pointer" :for="`toolbar-cat-${ category.slug }`">
-                    <Checkbox class="cursor-pointer" :id="`toolbar-cat-${ category.slug }`" :model-value="selectedCategories.includes( category.slug )" @update:model-value="handleToggleCategory( category.slug )" />
-                    <span class="truncate text-xs sm:text-sm" :class="selectedCategories.includes( category.slug ) || getSelectedSubCount( category.slug ) > 0 ? 'font-semibold text-gold-dark' : 'text-foreground/90'">
+                  <label class="flex flex-1 items-center gap-2.5 min-w-0 cursor-pointer" :for="`toolbar-cat-${ category.id }`">
+                    <Checkbox class="cursor-pointer" :id="`toolbar-cat-${ category.id }`" :model-value="selectedCategoryIds.includes( category.id )" @update:model-value="handleToggleCategory( category.id )" />
+                    <span class="truncate text-xs sm:text-sm" :class="selectedCategoryIds.includes( category.id ) || getSelectedSubCount( category ) > 0 ? 'font-semibold text-gold-dark' : 'text-foreground/90'">
                       {{ category.name }}
                     </span>
                   </label>
 
-                  <button type="button" class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-surface hover:text-gold-dark transition-colors cursor-pointer shrink-0" :aria-expanded="isCategoryExpanded( category.slug )" :aria-label="`Alternar subcategorias de ${ category.name }`" @click="toggleExpandCategory( category.slug )">
-                    <span class="rounded-full bg-primary/15 px-1.5 py-0 text-[10px] font-semibold text-gold-dark tabular-nums" v-if="getSelectedSubCount( category.slug ) > 0">
-                      {{ getSelectedSubCount( category.slug ) }}/{{ category.subCategories.length }}
+                  <button type="button" class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-surface hover:text-gold-dark transition-colors cursor-pointer shrink-0" v-if="category.subCategories.length > 0" :aria-expanded="isCategoryExpanded( category.id )" :aria-label="`Alternar subcategorias de ${ category.name }`" @click="toggleExpandCategory( category.id )">
+                    <span class="rounded-full bg-primary/15 px-1.5 py-0 text-[10px] font-semibold text-gold-dark tabular-nums" v-if="getSelectedSubCount( category ) > 0">
+                      {{ getSelectedSubCount( category ) }}/{{ category.subCategories.length }}
                     </span>
                     <span class="tabular-nums" v-else>
                       {{ category.subCategories.length }}
                     </span>
-                    <ChevronRight class="size-3.5 transition-transform duration-150 motion-reduce:transition-none" aria-hidden="true" :class="isCategoryExpanded( category.slug ) ? 'rotate-90 text-gold-dark' : ''" />
+                    <ChevronRight class="size-3.5 transition-transform duration-150 motion-reduce:transition-none" aria-hidden="true" :class="isCategoryExpanded( category.id ) ? 'rotate-90 text-gold-dark' : ''" />
                   </button>
                 </div>
 
-                <ul class="ml-3 pl-3 mt-0.5 mb-1.5 border-l border-gold-light/35 space-y-0.5" v-if="isCategoryExpanded( category.slug )">
-                  <li v-for="sub in category.subCategories" :key="sub.slug">
-                    <label class="flex items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-surface/65 transition-colors cursor-pointer" :for="`toolbar-sub-${ category.slug }-${ sub.slug }`">
-                      <Checkbox class="cursor-pointer" :id="`toolbar-sub-${ category.slug }-${ sub.slug }`" :model-value="selectedSubCategories.includes( makeSubCategoryKey( category.slug, sub.slug ) )" @update:model-value="emit( 'toggleSubCategory', category.slug, sub.slug )" />
-                      <span class="truncate" :class="selectedSubCategories.includes( makeSubCategoryKey( category.slug, sub.slug ) ) ? 'font-semibold text-gold-dark' : 'text-muted-foreground'">
+                <ul class="ml-3 pl-3 mt-0.5 mb-1.5 border-l border-gold-light/35 space-y-0.5" v-if="category.subCategories.length > 0 && isCategoryExpanded( category.id )">
+                  <li v-for="sub in category.subCategories" :key="sub.id">
+                    <label class="flex items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-surface/65 transition-colors cursor-pointer" :for="`toolbar-sub-${ sub.id }`">
+                      <Checkbox class="cursor-pointer" :id="`toolbar-sub-${ sub.id }`" :model-value="selectedSubCategoryIds.includes( sub.id )" @update:model-value="emit( 'toggleSubCategory', sub.id )" />
+                      <span class="truncate" :class="selectedSubCategoryIds.includes( sub.id ) ? 'font-semibold text-gold-dark' : 'text-muted-foreground'">
                         {{ sub.name }}
                       </span>
                     </label>
@@ -100,6 +100,10 @@
                 </ul>
               </li>
             </ul>
+
+            <p class="py-4 text-center text-xs text-muted-foreground" v-else>
+              Nenhuma categoria disponível.
+            </p>
           </PopoverContent>
         </Popover>
 
@@ -157,23 +161,24 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue';
   import { BadgePercent, Boxes, ChevronDown, ChevronRight, FolderTree, Loader2, Search, X } from '@lucide/vue';
+  import type { CategoryDto, ProductListStatusCountsDto, ProductStockStatus } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
   import { Checkbox } from '@sagrada-familia/ui/checkbox';
   import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
   import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
   import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-  import { useCatalogStore } from '@/composables/useCatalogStore';
-  import { makeSubCategoryKey, type ActiveFilterChip, type StatusTabValue } from '@/composables/useProductsTable';
-  import { STOCK_STATUS_META, type StockStatus } from '@/data/products';
+  import type { ActiveFilterChip, StatusTabValue } from '@/composables/useProductsTable';
+  import { STOCK_STATUS_META } from '@/lib/products';
 
   const props = defineProps<{
     isSearchPending?: boolean;
     statusTab: StatusTabValue;
-    statusCounts: Record<StatusTabValue, number>;
-    selectedCategories: string[];
-    selectedSubCategories: string[];
-    selectedStockStatuses: StockStatus[];
+    statusCounts: ProductListStatusCountsDto;
+    categories: CategoryDto[];
+    selectedCategoryIds: number[];
+    selectedSubCategoryIds: number[];
+    selectedStockStatuses: ProductStockStatus[];
     onlyOnSale: boolean;
     activeFilterChips: ActiveFilterChip[];
   }>();
@@ -181,46 +186,43 @@
   const emit = defineEmits<{
     'update:statusTab': [ value: StatusTabValue ];
     'update:onlyOnSale': [ value: boolean ];
-    toggleCategory: [ slug: string ];
-    toggleSubCategory: [ categorySlug: string, subCategorySlug: string ];
+    toggleCategory: [ categoryId: number ];
+    toggleSubCategory: [ subCategoryId: number ];
     clearCategories: [];
-    toggleStockStatus: [ status: StockStatus ];
+    toggleStockStatus: [ status: ProductStockStatus ];
     clearStockStatuses: [];
     clearAllFilters: [];
   }>();
 
   const searchQuery = defineModel<string>( 'searchQuery', { required: true } );
+  const expandedCategoryIds = ref<number[]>( [] );
 
-  const { categories } = useCatalogStore();
-  const expandedCategories = ref<string[]>( [] );
-
-  const categorySelectionCount = computed( () => props.selectedCategories.length + props.selectedSubCategories.length );
+  const categorySelectionCount = computed( () => props.selectedCategoryIds.length + props.selectedSubCategoryIds.length );
   const hasManyFilterChips = computed( () => props.activeFilterChips.length > 3 );
 
-  const isCategoryExpanded = ( slug: string ): boolean => {
-    return expandedCategories.value.includes( slug );
+  const isCategoryExpanded = ( id: number ): boolean => {
+    return expandedCategoryIds.value.includes( id );
   };
 
-  const toggleExpandCategory = ( slug: string ) => {
-    if ( isCategoryExpanded( slug ) ) {
-      expandedCategories.value = expandedCategories.value.filter( ( item ) => item !== slug );
+  const toggleExpandCategory = ( id: number ) => {
+    if ( isCategoryExpanded( id ) ) {
+      expandedCategoryIds.value = expandedCategoryIds.value.filter( ( item ) => item !== id );
     } else {
-      expandedCategories.value = [ ...expandedCategories.value, slug ];
+      expandedCategoryIds.value = [ ...expandedCategoryIds.value, id ];
     }
   };
 
-  const handleToggleCategory = ( slug: string ) => {
-    const willSelect = !props.selectedCategories.includes( slug );
-    emit( 'toggleCategory', slug );
+  const handleToggleCategory = ( id: number ) => {
+    const willSelect = !props.selectedCategoryIds.includes( id );
+    emit( 'toggleCategory', id );
 
-    if ( willSelect && !isCategoryExpanded( slug ) ) {
-      expandedCategories.value = [ ...expandedCategories.value, slug ];
+    if ( willSelect && !isCategoryExpanded( id ) ) {
+      expandedCategoryIds.value = [ ...expandedCategoryIds.value, id ];
     }
   };
 
-  const getSelectedSubCount = ( categorySlug: string ): number => {
-    const prefix = `${ categorySlug }:`;
-    return props.selectedSubCategories.filter( ( key ) => key.startsWith( prefix ) ).length;
+  const getSelectedSubCount = ( category: CategoryDto ): number => {
+    return category.subCategories.filter( ( sub ) => props.selectedSubCategoryIds.includes( sub.id ) ).length;
   };
 
   const statusTabs: { value: StatusTabValue; label: string }[] = [

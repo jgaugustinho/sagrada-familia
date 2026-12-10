@@ -26,10 +26,11 @@
   import type { Component } from 'vue';
   import { computed } from 'vue';
   import { AlertTriangle, BadgePercent, Package, PackageX } from '@lucide/vue';
-  import type { KpiFilterKey, ProductsKpiStats } from '@/composables/useProductsTable';
+  import type { ProductListKpiDto } from '@sagrada-familia/contracts';
+  import type { KpiFilterKey } from '@/composables/useProductsTable';
 
   const props = defineProps<{
-    stats: ProductsKpiStats;
+    stats: ProductListKpiDto;
     activeKpi: KpiFilterKey | null;
   }>();
 

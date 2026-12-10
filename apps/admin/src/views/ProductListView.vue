@@ -16,198 +16,270 @@
     <ProductsKpiCards :stats="kpiStats" :active-kpi="activeKpiKey" @select="toggleKpiFilter" />
 
     <Card class="bg-card/95 border-gold-light/35 shadow-warm-sm py-0 gap-0 overflow-hidden">
-      <ProductsToolbar v-model:search-query="searchQuery" :is-search-pending="isSearchPending" :status-tab="statusTab" :status-counts="statusCounts" :selected-categories="selectedCategories" :selected-sub-categories="selectedSubCategories" :selected-stock-statuses="selectedStockStatuses" :only-on-sale="onlyOnSale" :active-filter-chips="activeFilterChips" @update:status-tab="statusTab = $event" @update:only-on-sale="onlyOnSale = $event" @toggle-category="toggleCategory" @toggle-sub-category="toggleSubCategory" @clear-categories="handleClearCategories" @toggle-stock-status="toggleStockStatus" @clear-stock-statuses="selectedStockStatuses = []" @clear-all-filters="clearAllFilters" />
+      <ProductsToolbar v-model:search-query="searchQuery" :is-search-pending="isSearchPending" :status-tab="statusTab" :status-counts="statusCounts" :categories="categories" :selected-category-ids="selectedCategoryIds" :selected-sub-category-ids="selectedSubCategoryIds" :selected-stock-statuses="selectedStockStatuses" :only-on-sale="onlyOnSale" :active-filter-chips="activeFilterChips" @update:status-tab="statusTab = $event" @update:only-on-sale="onlyOnSale = $event" @toggle-category="toggleCategory" @toggle-sub-category="toggleSubCategory" @clear-categories="clearCategories" @toggle-stock-status="toggleStockStatus" @clear-stock-statuses="selectedStockStatuses = []" @clear-all-filters="clearAllFilters" />
 
-      <ProductsBulkActionBar :selected-count="selectedCount" :page-count="paginatedProducts.length" :total-filtered="totalFiltered" :select-all-matching="selectAllMatching" :show-select-all-banner="showSelectAllBanner" @clear-selection="clearSelection" @select-all-filtered="selectAllFiltered" @bulk-status="handleBulkStatus" @open-price-modal="openBulkModal( 'price' )" @open-promotion-modal="openBulkModal( 'promotion' )" @open-stock-modal="openBulkModal( 'stock' )" @open-category-modal="openBulkModal( 'category' )" @open-delete-modal="openBulkModal( 'delete' )" />
+      <ProductsBulkActionBar :selected-count="selectedCount" :page-count="products.length" :total-filtered="totalFiltered" :select-all-matching="selectAllMatching" :show-select-all-banner="showSelectAllBanner" :is-mutating="isMutating" @clear-selection="clearSelection" @select-all-filtered="selectAllFiltered" @bulk-status="handleBulkStatus" @open-price-modal="openBulkModal( 'price' )" @open-promotion-modal="openBulkModal( 'promotion' )" @open-stock-modal="openBulkModal( 'stock' )" @open-category-modal="openBulkModal( 'category' )" @open-delete-modal="openBulkModal( 'delete' )" />
 
-      <ProductsTable :products="paginatedProducts" :sort-by="sortBy" :sort-direction="sortDirection" :visible-columns="visibleColumns" :page-selection-state="pageSelectionState" :is-row-selected="isRowSelected" :has-active-filters="hasActiveFilters" @toggle-sort="toggleSort" @toggle-page-selection="toggleCurrentPage" @toggle-row-selection="toggleRow" @view="handleViewProduct" @edit="handleEditProduct" @duplicate="handleDuplicateProduct" @change-status="handleChangeProductStatus" @delete="handleDeleteProduct" @clear-filters="clearAllFilters" />
+      <ProductsTable :products="products" :sort-by="sortBy" :sort-direction="sortDirection" :visible-columns="visibleColumns" :page-selection-state="pageSelectionState" :is-row-selected="isRowSelected" :has-active-filters="hasActiveFilters" :is-loading="isLoading" :is-mutating="isMutating" @toggle-sort="toggleSort" @toggle-page-selection="toggleCurrentPage" @toggle-row-selection="toggleRow" @view="handleViewProduct" @edit="handleEditProduct" @duplicate="handleDuplicateProduct" @change-status="handleChangeProductStatus" @delete="handleDeleteProduct" @clear-filters="clearAllFilters" />
 
       <TablePaginationBar :page="page" :page-size="pageSize" :total-items="totalFiltered" :page-range-start="pageRangeStart" :page-range-end="pageRangeEnd" @update:page="page = $event" @update:page-size="pageSize = $event" />
     </Card>
 
-    <ProductQuickEditSheet :open="isQuickViewOpen" :product="quickViewProduct" @update:open="isQuickViewOpen = $event" @duplicate="handleDuplicateProduct" @save="handleQuickSaveProduct" />
+    <ProductQuickEditSheet :open="isQuickViewOpen" :product="quickViewProduct" :categories="categories" :is-submitting="isMutating" :sku-error="quickEditSkuError" @update:open="handleQuickViewOpenChange" @duplicate="handleDuplicateProduct" @save="handleQuickSaveProduct" @clear-sku-error="quickEditSkuError = null" />
 
-    <ProductsBulkDialogs :active-modal="activeBulkModal" :selected-products="selectedProducts" :single-delete-target="singleDeleteTarget" @update:active-modal="activeBulkModal = $event" @confirm-price="handleBulkPrice" @confirm-promotion="handleBulkPromotion" @confirm-stock="handleBulkStock" @confirm-category="handleBulkCategory" @confirm-delete="handleConfirmDelete" />
+    <ProductsBulkDialogs :active-modal="activeBulkModal" :categories="categories" :selected-count="selectedCount" :preview-products="previewProducts" :single-delete-target="singleDeleteTarget" :is-submitting="isMutating" @update:active-modal="activeBulkModal = $event" @confirm-price="handleBulkPrice" @confirm-promotion="handleBulkPromotion" @confirm-stock="handleBulkStock" @confirm-category="handleBulkCategory" @confirm-delete="handleConfirmDelete" />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { computed, ref } from 'vue';
+  import { computed, onMounted, ref } from 'vue';
   import { Plus } from '@lucide/vue';
   import { RouterLink, useRouter } from 'vue-router';
   import { toast } from 'vue-sonner';
+  import type { ProductBulkPriceMode, ProductBulkPromotionMode, ProductBulkStockMode, ProductListItemDto, ProductStatus, QuickUpdateProductRequest } from '@sagrada-familia/contracts';
   import { Button } from '@sagrada-familia/ui/button';
   import { Card } from '@sagrada-familia/ui/card';
   import PageHeader from '@/components/common/PageHeader.vue';
+  import ProductQuickEditSheet from '@/components/products/list/ProductQuickEditSheet.vue';
   import ProductsBulkActionBar from '@/components/products/list/ProductsBulkActionBar.vue';
   import ProductsBulkDialogs, { type BulkModalType } from '@/components/products/list/ProductsBulkDialogs.vue';
   import ProductsKpiCards from '@/components/products/list/ProductsKpiCards.vue';
-  import ProductQuickEditSheet from '@/components/products/list/ProductQuickEditSheet.vue';
   import ProductsTable from '@/components/products/list/ProductsTable.vue';
   import ProductsToolbar from '@/components/products/list/ProductsToolbar.vue';
   import TableColumnToggle from '@/components/table/TableColumnToggle.vue';
   import TablePaginationBar from '@/components/table/TablePaginationBar.vue';
-  import { useCatalogStore } from '@/composables/useCatalogStore';
-  import { useProductsTable, type BulkPriceMode, type BulkPromotionMode, type BulkStockMode, type QuickEditProductPayload } from '@/composables/useProductsTable';
-  import { PRODUCT_STATUS_META, type AdminProduct, type ProductStatus } from '@/data/products';
+  import { useProductsTable } from '@/composables/useProductsTable';
+  import { PRODUCT_STATUS_META } from '@/lib/products';
 
   const router = useRouter();
-  const { getCategoryBySlug, getSubCategoryBySlug } = useCatalogStore();
 
-  const { products, searchQuery, isSearchPending, statusTab, selectedCategories, selectedSubCategories, selectedStockStatuses, onlyOnSale, statusCounts, activeFilterChips, visibleColumns, columnOptions, sortBy, sortDirection, page, pageSize, kpiStats, activeKpiKey, totalFiltered, paginatedProducts, pageRangeStart, pageRangeEnd, hasActiveFilters, selectedProducts, selectedCount, selectAllMatching, pageSelectionState, showSelectAllBanner, isRowSelected, toggleRow, toggleCurrentPage, selectAllFiltered, clearSelection, toggleCategory, toggleSubCategory, toggleStockStatus, toggleKpiFilter, clearAllFilters, toggleSort, toggleColumnVisibility, resetVisibleColumns, duplicateProduct, updateProductStatus, quickUpdateProduct, deleteProduct, bulkUpdateStatus, bulkUpdatePrice, bulkUpdatePromotion, bulkUpdateStock, bulkUpdateCategory, bulkDelete } = useProductsTable();
+  const { products, categories, isLoading, isMutating, loadCategories, loadProducts, searchQuery, isSearchPending, statusTab, selectedCategoryIds, selectedSubCategoryIds, selectedStockStatuses, onlyOnSale, statusCounts, kpiStats, activeKpiKey, activeFilterChips, hasActiveFilters, sortBy, sortDirection, visibleColumns, columnOptions, page, pageSize, totalFiltered, pageRangeStart, pageRangeEnd, selectedCount, previewProducts, selectAllMatching, pageSelectionState, showSelectAllBanner, isRowSelected, toggleRow, toggleCurrentPage, selectAllFiltered, clearSelection, toggleCategory, toggleSubCategory, clearCategories, toggleStockStatus, toggleKpiFilter, clearAllFilters, toggleSort, toggleColumnVisibility, resetVisibleColumns, duplicateProduct, updateProductStatus, quickUpdateProduct, deleteProduct, bulkUpdateStatus, bulkUpdatePrice, bulkUpdatePromotion, bulkUpdateStock, bulkUpdateCategory, bulkDelete } = useProductsTable();
 
-  const quickViewProductId = ref<string | null>( null );
+  const quickViewProductSnapshot = ref<ProductListItemDto | null>( null );
+  const quickEditSkuError = ref<string | null>( null );
   const activeBulkModal = ref<BulkModalType>( null );
-  const singleDeleteTarget = ref<AdminProduct | null>( null );
+  const singleDeleteTarget = ref<ProductListItemDto | null>( null );
 
-  const quickViewProduct = computed<AdminProduct | null>( () => {
-    if ( !quickViewProductId.value ) {
+  const quickViewProduct = computed<ProductListItemDto | null>( () => {
+    const snapshot = quickViewProductSnapshot.value;
+    if ( !snapshot ) {
       return null;
     }
 
-    return products.value.find( ( item ) => item.id === quickViewProductId.value ) ?? null;
+    return products.value.find( ( item ) => item.id === snapshot.id ) ?? snapshot;
   } );
 
-  const isQuickViewOpen = computed<boolean>( {
-    get: () => quickViewProduct.value !== null,
-    set: ( open: boolean ) => {
-      if ( !open ) {
-        quickViewProductId.value = null;
-      }
+  const isQuickViewOpen = computed<boolean>( () => quickViewProduct.value !== null );
+
+  onMounted( async () => {
+    const [ categoriesOk, productsOk ] = await Promise.all( [ loadCategories(), loadProducts() ] );
+    if ( !productsOk ) {
+      toast.error( 'Não foi possível carregar os produtos' );
+    } else if ( !categoriesOk ) {
+      toast.warning( 'Não foi possível carregar as categorias para os filtros' );
     }
   } );
+
+  const handleQuickViewOpenChange = ( open: boolean ) => {
+    if ( !open ) {
+      quickViewProductSnapshot.value = null;
+      quickEditSkuError.value = null;
+    }
+  };
 
   const openBulkModal = ( modal: Exclude<BulkModalType, null> ) => {
     singleDeleteTarget.value = null;
     activeBulkModal.value = modal;
   };
 
-  const handleClearCategories = () => {
-    selectedCategories.value = [];
-    selectedSubCategories.value = [];
+  const handleViewProduct = ( product: ProductListItemDto ) => {
+    quickEditSkuError.value = null;
+    quickViewProductSnapshot.value = product;
   };
 
-  const handleViewProduct = ( product: AdminProduct ) => {
-    quickViewProductId.value = product.id;
+  const handleEditProduct = ( product: ProductListItemDto ) => {
+    router.push( { name: 'product-edit', params: { id: String( product.id ) } } );
   };
 
-  const handleEditProduct = ( product: AdminProduct ) => {
-    router.push( { name: 'product-edit', params: { id: product.id } } );
-  };
-
-  const formatProductIdentity = ( product: AdminProduct ): string => {
+  const formatProductIdentity = ( product: ProductListItemDto ): string => {
     if ( product.hasVariants ) {
-      return `${ product.name } (${ product.variants.length } variações)`;
+      return `${ product.name } (${ product.variantCount } variações)`;
     }
 
     return product.sku ? `${ product.name } (${ product.sku })` : product.name;
   };
 
-  const handleDuplicateProduct = ( product: AdminProduct ) => {
-    const copy = duplicateProduct( product.id );
-    if ( copy ) {
-      toast.success( 'Produto duplicado como rascunho', {
-        description: formatProductIdentity( copy )
-      } );
-    }
+  const warnRefreshFailed = ( summary: string ) => {
+    toast.warning( 'Alteração salva, mas não foi possível atualizar a listagem', {
+      description: `${ summary } Recarregue a página para ver os dados mais recentes.`
+    } );
   };
 
-  const handleChangeProductStatus = ( product: AdminProduct, status: ProductStatus ) => {
-    const updated = updateProductStatus( product.id, status );
-    if ( updated ) {
-      toast.success( `Status alterado para ${ PRODUCT_STATUS_META[ status ].label }`, {
-        description: updated.name
-      } );
+  const handleDuplicateProduct = async ( product: ProductListItemDto ) => {
+    const result = await duplicateProduct( product.id );
+    if ( !result.ok ) {
+      toast.error( result.errorMessage );
+      return;
     }
+
+    if ( result.refreshFailed ) {
+      warnRefreshFailed( formatProductIdentity( result.data ) );
+      return;
+    }
+
+    toast.success( 'Produto duplicado como rascunho', {
+      description: formatProductIdentity( result.data )
+    } );
   };
 
-  const handleQuickSaveProduct = ( productId: string, payload: QuickEditProductPayload ) => {
-    const updated = quickUpdateProduct( productId, payload );
-    quickViewProductId.value = null;
-
-    if ( updated ) {
-      toast.success( 'Produto atualizado', {
-        description: formatProductIdentity( updated )
-      } );
+  const handleChangeProductStatus = async ( product: ProductListItemDto, status: ProductStatus ) => {
+    const result = await updateProductStatus( product.id, status );
+    if ( !result.ok ) {
+      toast.error( result.errorMessage );
+      return;
     }
+
+    if ( result.refreshFailed ) {
+      warnRefreshFailed( result.data.name );
+      return;
+    }
+
+    toast.success( `Status alterado para ${ PRODUCT_STATUS_META[ status ].label }`, {
+      description: result.data.name
+    } );
   };
 
-  const handleDeleteProduct = ( product: AdminProduct ) => {
+  const handleQuickSaveProduct = async ( productId: number, payload: QuickUpdateProductRequest ) => {
+    quickEditSkuError.value = null;
+    const result = await quickUpdateProduct( productId, payload );
+    if ( !result.ok ) {
+      if ( result.isSkuConflict ) {
+        quickEditSkuError.value = result.errorMessage;
+      }
+      toast.error( result.errorMessage );
+      return;
+    }
+
+    quickViewProductSnapshot.value = null;
+
+    if ( result.refreshFailed ) {
+      warnRefreshFailed( formatProductIdentity( result.data ) );
+      return;
+    }
+
+    toast.success( 'Produto atualizado', {
+      description: formatProductIdentity( result.data )
+    } );
+  };
+
+  const handleDeleteProduct = ( product: ProductListItemDto ) => {
     singleDeleteTarget.value = product;
     activeBulkModal.value = 'delete';
   };
 
-  const handleBulkStatus = ( status: ProductStatus ) => {
-    const count = bulkUpdateStatus( status );
-    if ( count > 0 ) {
-      toast.success( `Status atualizado para ${ PRODUCT_STATUS_META[ status ].label }`, {
-        description: `${ count } ${ count === 1 ? 'produto atualizado' : 'produtos atualizados' }.`
-      } );
-    }
+  type BulkActionResult =
+    | { ok: true; data: number; refreshFailed?: boolean }
+    | { ok: false; errorMessage: string };
+
+  const formatProductCount = ( count: number, singular = 'atualizado', plural = 'atualizados' ): string => {
+    return `${ count } ${ count === 1 ? `produto ${ singular }` : `produtos ${ plural }` }`;
   };
 
-  const handleBulkPrice = ( mode: BulkPriceMode, value: number ) => {
-    const count = bulkUpdatePrice( mode, value );
-    activeBulkModal.value = null;
-    if ( count > 0 ) {
-      toast.success( 'Preços atualizados em massa', {
-        description: `${ count } ${ count === 1 ? 'produto atualizado' : 'produtos atualizados' }.`
-      } );
-    }
-  };
-
-  const handleBulkPromotion = ( mode: BulkPromotionMode, discountPercent: number ) => {
-    const count = bulkUpdatePromotion( mode, discountPercent );
-    activeBulkModal.value = null;
-    if ( count > 0 ) {
-      toast.success( mode === 'remove' ? 'Promoções removidas' : `Desconto de ${ discountPercent }% aplicado`, {
-        description: `${ count } ${ count === 1 ? 'produto atualizado' : 'produtos atualizados' }.`
-      } );
-    }
-  };
-
-  const handleBulkStock = ( mode: BulkStockMode, value: number ) => {
-    const count = bulkUpdateStock( mode, value );
-    activeBulkModal.value = null;
-    if ( count > 0 ) {
-      toast.success( 'Estoque atualizado em massa', {
-        description: `${ count } ${ count === 1 ? 'produto atualizado' : 'produtos atualizados' }.`
-      } );
-    }
-  };
-
-  const handleBulkCategory = ( categorySlug: string, subCategorySlug: string ) => {
-    const count = bulkUpdateCategory( categorySlug, subCategorySlug );
-    activeBulkModal.value = null;
-    if ( count > 0 ) {
-      const catLabel = getCategoryBySlug( categorySlug )?.name ?? categorySlug;
-      const subLabel = subCategorySlug ? ( getSubCategoryBySlug( categorySlug, subCategorySlug )?.name ?? subCategorySlug ) : '';
-      toast.success( 'Categoria atualizada em massa', {
-        description: `${ count } ${ count === 1 ? 'produto movido' : 'produtos movidos' } para ${ subLabel ? `${ catLabel } › ${ subLabel }` : catLabel }.`
-      } );
-    }
-  };
-
-  const handleConfirmDelete = () => {
-    if ( singleDeleteTarget.value ) {
-      const target = singleDeleteTarget.value;
-      singleDeleteTarget.value = null;
-      activeBulkModal.value = null;
-      const removed = deleteProduct( target.id );
-      if ( removed ) {
-        toast.success( 'Produto removido da listagem', {
-          description: formatProductIdentity( removed )
-        } );
-      }
+  const finishBulkAction = (
+    result: BulkActionResult,
+    closeModal: boolean,
+    successTitle: string,
+    description?: string,
+    countVerbs: [ string, string ] = [ 'atualizado', 'atualizados' ]
+  ) => {
+    if ( !result.ok ) {
+      toast.error( result.errorMessage );
       return;
     }
 
-    activeBulkModal.value = null;
-    const count = bulkDelete();
-    if ( count > 0 ) {
-      toast.success( 'Produtos removidos da listagem', {
-        description: `${ count } ${ count === 1 ? 'produto excluído' : 'produtos excluídos' }.`
+    if ( closeModal ) {
+      activeBulkModal.value = null;
+    }
+
+    const countSummary = `${ formatProductCount( result.data, countVerbs[ 0 ], countVerbs[ 1 ] ) }.`;
+    if ( result.refreshFailed ) {
+      warnRefreshFailed( countSummary );
+      return;
+    }
+
+    if ( result.data > 0 ) {
+      toast.success( successTitle, {
+        description: description ?? countSummary
       } );
     }
+  };
+
+  const handleBulkStatus = async ( status: ProductStatus ) => {
+    const result = await bulkUpdateStatus( status );
+    finishBulkAction( result, false, `Status atualizado para ${ PRODUCT_STATUS_META[ status ].label }` );
+  };
+
+  const handleBulkPrice = async ( mode: ProductBulkPriceMode, value: number ) => {
+    const result = await bulkUpdatePrice( mode, value );
+    finishBulkAction( result, true, 'Preços atualizados em massa' );
+  };
+
+  const handleBulkPromotion = async ( mode: ProductBulkPromotionMode, discountPercent?: number ) => {
+    const result = await bulkUpdatePromotion( mode, discountPercent );
+    const successTitle = mode === 'remove'
+      ? 'Promoções removidas'
+      : `Desconto de ${ discountPercent ?? 0 }% aplicado`;
+    finishBulkAction( result, true, successTitle );
+  };
+
+  const handleBulkStock = async ( mode: ProductBulkStockMode, value?: number ) => {
+    const result = await bulkUpdateStock( mode, value );
+    finishBulkAction( result, true, 'Estoque atualizado em massa' );
+  };
+
+  const handleBulkCategory = async ( categoryId: number, subCategoryId: number | null ) => {
+    const result = await bulkUpdateCategory( categoryId, subCategoryId );
+    const cat = categories.value.find( ( item ) => item.id === categoryId );
+    const sub = subCategoryId !== null ? cat?.subCategories.find( ( item ) => item.id === subCategoryId ) : undefined;
+    const catLabel = cat?.name ?? `#${ categoryId }`;
+    const countLabel = result.ok ? formatProductCount( result.data, 'movido', 'movidos' ) : '';
+
+    finishBulkAction(
+      result,
+      true,
+      'Categoria atualizada em massa',
+      `${ countLabel } para ${ sub ? `${ catLabel } › ${ sub.name }` : catLabel }.`,
+      [ 'movido', 'movidos' ]
+    );
+  };
+
+  const handleConfirmDelete = async () => {
+    if ( singleDeleteTarget.value ) {
+      const target = singleDeleteTarget.value;
+      const result = await deleteProduct( target.id );
+      if ( !result.ok ) {
+        toast.error( result.errorMessage );
+        return;
+      }
+
+      singleDeleteTarget.value = null;
+      activeBulkModal.value = null;
+      if ( quickViewProductSnapshot.value?.id === target.id ) {
+        quickViewProductSnapshot.value = null;
+      }
+
+      if ( result.refreshFailed ) {
+        warnRefreshFailed( formatProductIdentity( target ) );
+        return;
+      }
+
+      toast.success( 'Produto removido da listagem', {
+        description: formatProductIdentity( target )
+      } );
+      return;
+    }
+
+    const result = await bulkDelete();
+    finishBulkAction( result, true, 'Produtos removidos da listagem', undefined, [ 'excluído', 'excluídos' ] );
   };
 </script>

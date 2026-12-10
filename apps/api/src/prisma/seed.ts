@@ -1,4 +1,5 @@
 import { PasswordService } from '../auth/password.service.js';
+import { computeEffectiveProductStock, resolveLowestVariantPricing } from '../products/products.helpers.js';
 import { db } from './db.js';
 
 interface SeedSubCategory {
@@ -28,6 +29,54 @@ interface SeedAttribute {
   values: string[];
   unit: string | null;
   isFilterable: boolean;
+}
+
+interface SeedProductVariant {
+  sku: string;
+  name: string | null;
+  priceCents: number;
+  compareAtPriceCents: number | null;
+  stock: number | null;
+  isActive: boolean;
+  attributes: { attributeSlug: string; textValue: string }[];
+}
+
+interface SeedProductImage {
+  url: string;
+  alt: string;
+  variantSku?: string;
+}
+
+interface SeedProductCategoryLink {
+  categorySlug: string;
+  subCategorySlugs: string[];
+  isPrimary: boolean;
+  primarySubCategorySlug?: string;
+}
+
+interface SeedProductAttributeLink {
+  attributeSlug: string;
+  textValues?: string[];
+  numericValue?: number;
+}
+
+interface SeedProduct {
+  slug: string;
+  name: string;
+  status: 'active' | 'draft' | 'archived';
+  sku: string | null;
+  shortDescription: string;
+  longDescriptionHtml: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  priceCents: number;
+  compareAtPriceCents: number | null;
+  stock: number | null;
+  images: SeedProductImage[];
+  categories: SeedProductCategoryLink[];
+  tagSlugs: string[];
+  attributes: SeedProductAttributeLink[];
+  variants?: SeedProductVariant[];
 }
 
 const CATEGORY_SEEDS: SeedCategory[] = [
@@ -280,6 +329,350 @@ const ATTRIBUTE_SEEDS: SeedAttribute[] = [
   }
 ];
 
+const SEED_IMAGES = {
+  resinaClassica: 'https://images.unsplash.com/photo-1559005446-facbaebc2537?auto=format&fit=crop&w=800&q=80',
+  natal: 'https://images.unsplash.com/photo-1512389142860-9c449e58a543?auto=format&fit=crop&w=800&q=80',
+  escultura: 'https://images.unsplash.com/photo-1564965176772-f7ad1035e947?auto=format&fit=crop&w=800&q=80',
+  biblia: 'https://images.unsplash.com/photo-1504052434569-70ad5836ab65?auto=format&fit=crop&w=800&q=80',
+  livros: 'https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=800&q=80',
+  parede: 'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80',
+  ambiente: 'https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=800&q=80',
+  camiseta1: 'https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=800&q=80',
+  acessorio1: 'https://images.unsplash.com/photo-1611591437281-460bfbe1220a?auto=format&fit=crop&w=800&q=80',
+  vela1: 'https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=800&q=80',
+  presente1: 'https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=800&q=80',
+  presente2: 'https://images.unsplash.com/photo-1513201099705-a9746e1e201f?auto=format&fit=crop&w=800&q=80'
+};
+
+const DEFAULT_LONG_DESC_HTML = '<p>Peça selecionada com cuidado pela curadoria da <strong>Sagrada Família</strong>, unindo beleza sacra, durabilidade e significado para abençoar o seu lar ou compor um presente especial.</p><ul><li>Acabamento artesanal conferido individualmente;</li><li>Embalagem reforçada para envio protegido.</li></ul>';
+
+const PRODUCT_SEEDS: SeedProduct[] = [
+  // 1. Simple · Active · On Sale · In Stock · Multi-category + Tags + Attributes
+  {
+    slug: 'imagem-nossa-senhora-aparecida-resina-25cm',
+    name: 'Imagem Nossa Senhora Aparecida Manto Azul em Resina 25cm',
+    status: 'active',
+    sku: 'SF-IMG-004',
+    shortDescription: 'Escultura devocional de Nossa Senhora Aparecida em resina importada com acabamento clássico.',
+    longDescriptionHtml: DEFAULT_LONG_DESC_HTML,
+    priceCents: 13990,
+    compareAtPriceCents: 17990,
+    stock: 15,
+    images: [
+      { url: SEED_IMAGES.natal, alt: 'Imagem Nossa Senhora Aparecida 25cm' },
+      { url: SEED_IMAGES.ambiente, alt: 'Imagem Nossa Senhora Aparecida em oratório' }
+    ],
+    categories: [
+      { categorySlug: 'imagens', subCategorySlugs: [ 'nossa-senhora' ], isPrimary: true, primarySubCategorySlug: 'nossa-senhora' },
+      { categorySlug: 'decoracao', subCategorySlugs: [ 'capelinhas' ], isPrimary: false }
+    ],
+    tagSlugs: [ 'n-sra-aparecida', 'dia-das-maes' ],
+    attributes: [
+      { attributeSlug: 'material', textValues: [ 'Resina' ] },
+      { attributeSlug: 'altura', numericValue: 25 }
+    ]
+  },
+  // 2. Simple · Active · Low Stock (3) · No Promo
+  {
+    slug: 'crucifixo-de-parede-sao-damiao',
+    name: 'Crucifixo de Parede São Damião em Madeira Maciça 35cm',
+    status: 'active',
+    sku: 'SF-DEC-006',
+    shortDescription: 'Cruz de São Damião em madeira nobre para sala ou oratório doméstico.',
+    longDescriptionHtml: DEFAULT_LONG_DESC_HTML,
+    priceCents: 12990,
+    compareAtPriceCents: null,
+    stock: 3,
+    images: [
+      { url: SEED_IMAGES.parede, alt: 'Crucifixo de Parede São Damião' }
+    ],
+    categories: [
+      { categorySlug: 'decoracao', subCategorySlugs: [ 'crucifixos-de-parede' ], isPrimary: true, primarySubCategorySlug: 'crucifixos-de-parede' }
+    ],
+    tagSlugs: [ 'sao-damiao' ],
+    attributes: [
+      { attributeSlug: 'material', textValues: [ 'Madeira' ] },
+      { attributeSlug: 'altura', numericValue: 35 }
+    ]
+  },
+  // 3. Simple · Active · Out of Stock (0) · On Sale
+  {
+    slug: 'biblia-de-jerusalem-capa-luxo-ziper',
+    name: 'Bíblia de Jerusalém Edição Especial Capa Sintética com Zíper',
+    status: 'active',
+    sku: 'SF-BIB-013',
+    shortDescription: 'Edição completa da Bíblia de Jerusalém com zíper protetor e notas de rodapé.',
+    longDescriptionHtml: DEFAULT_LONG_DESC_HTML,
+    priceCents: 14990,
+    compareAtPriceCents: 18990,
+    stock: 0,
+    images: [
+      { url: SEED_IMAGES.biblia, alt: 'Bíblia de Jerusalém Capa Luxo' }
+    ],
+    categories: [
+      { categorySlug: 'biblias-e-livros', subCategorySlugs: [ 'espiritualidade' ], isPrimary: true, primarySubCategorySlug: 'espiritualidade' }
+    ],
+    tagSlugs: [ 'primeira-eucaristia' ],
+    attributes: []
+  },
+  // 4. Simple · Active · Untracked Stock (null) · Parent-only Category (no primary subcategory)
+  {
+    slug: 'caneca-porcelana-santa-teresinha-chuva-de-rosas',
+    name: 'Caneca de Porcelana Santa Teresinha Chuva de Rosas 325ml',
+    status: 'active',
+    sku: 'SF-PRE-018',
+    shortDescription: 'Caneca devocional em porcelana branca com ilustração exclusiva de Santa Teresinha.',
+    longDescriptionHtml: DEFAULT_LONG_DESC_HTML,
+    priceCents: 3990,
+    compareAtPriceCents: null,
+    stock: null,
+    images: [
+      { url: SEED_IMAGES.presente1, alt: 'Caneca de Porcelana Santa Teresinha' }
+    ],
+    categories: [
+      { categorySlug: 'presentes', subCategorySlugs: [], isPrimary: true }
+    ],
+    tagSlugs: [ 'santa-teresinha', 'dia-das-maes' ],
+    attributes: [
+      { attributeSlug: 'material', textValues: [ 'Porcelana' ] }
+    ]
+  },
+  // 5. Variants (3 acabamentos, distinct prices -> price range, 1 inactive variant) · Active · On Sale · Multi-category
+  {
+    slug: 'imagem-sagrada-familia-resina-30cm',
+    name: 'Imagem Sagrada Família em Resina Importada 30cm',
+    status: 'active',
+    sku: null,
+    shortDescription: 'Peça central para o lar cristão com acabamento artesanal em três variações clássicas.',
+    longDescriptionHtml: DEFAULT_LONG_DESC_HTML,
+    priceCents: 18990,
+    compareAtPriceCents: 23990,
+    stock: 18,
+    images: [
+      { url: SEED_IMAGES.resinaClassica, alt: 'Imagem Sagrada Família 30cm' },
+      { url: SEED_IMAGES.escultura, alt: 'Detalhe da escultura Sagrada Família' },
+      { url: SEED_IMAGES.ambiente, alt: 'Sagrada Família em mesa de oração', variantSku: 'SF-IMG-001-OUROE' }
+    ],
+    categories: [
+      { categorySlug: 'imagens', subCategorySlugs: [ 'sagrada-familia' ], isPrimary: true, primarySubCategorySlug: 'sagrada-familia' },
+      { categorySlug: 'decoracao', subCategorySlugs: [], isPrimary: false }
+    ],
+    tagSlugs: [ 'sagrada-familia', 'casamento' ],
+    attributes: [
+      { attributeSlug: 'material', textValues: [ 'Resina' ] },
+      { attributeSlug: 'altura', numericValue: 30 }
+    ],
+    variants: [
+      {
+        sku: 'SF-IMG-001-PINTU',
+        name: null,
+        priceCents: 18990,
+        compareAtPriceCents: 23990,
+        stock: 10,
+        isActive: true,
+        attributes: [ { attributeSlug: 'acabamento', textValue: 'Pintura Clássica' } ]
+      },
+      {
+        sku: 'SF-IMG-001-OUROE',
+        name: null,
+        priceCents: 21990,
+        compareAtPriceCents: 25990,
+        stock: 8,
+        isActive: true,
+        attributes: [ { attributeSlug: 'acabamento', textValue: 'Ouro Envelhecido' } ]
+      },
+      {
+        sku: 'SF-IMG-001-MARFI',
+        name: null,
+        priceCents: 19990,
+        compareAtPriceCents: null,
+        stock: 4,
+        isActive: false,
+        attributes: [ { attributeSlug: 'acabamento', textValue: 'Marfim Sacro' } ]
+      }
+    ]
+  },
+  // 6. Variants (2 cores x 3 tamanhos = 6 variants) · Active · In Stock
+  {
+    slug: 'camiseta-catolica-medalha-sao-bento-algodao',
+    name: 'Camiseta Católica Medalha de São Bento 100% Algodão',
+    status: 'active',
+    sku: null,
+    shortDescription: 'Camiseta em malha macia com estampa exclusiva da Medalha de São Bento.',
+    longDescriptionHtml: DEFAULT_LONG_DESC_HTML,
+    priceCents: 6990,
+    compareAtPriceCents: null,
+    stock: 27,
+    images: [
+      { url: SEED_IMAGES.camiseta1, alt: 'Camiseta Católica São Bento' }
+    ],
+    categories: [
+      { categorySlug: 'camisetas', subCategorySlugs: [ 'santos' ], isPrimary: true, primarySubCategorySlug: 'santos' }
+    ],
+    tagSlugs: [ 'sao-bento' ],
+    attributes: [
+      { attributeSlug: 'material', textValues: [ 'Algodão' ] }
+    ],
+    variants: [
+      { sku: 'SF-CAM-015-MC-P', name: null, priceCents: 6990, compareAtPriceCents: null, stock: 5, isActive: true, attributes: [ { attributeSlug: 'cor', textValue: 'Marrom Café' }, { attributeSlug: 'tamanho', textValue: 'P' } ] },
+      { sku: 'SF-CAM-015-MC-M', name: null, priceCents: 6990, compareAtPriceCents: null, stock: 6, isActive: true, attributes: [ { attributeSlug: 'cor', textValue: 'Marrom Café' }, { attributeSlug: 'tamanho', textValue: 'M' } ] },
+      { sku: 'SF-CAM-015-MC-G', name: null, priceCents: 6990, compareAtPriceCents: null, stock: 4, isActive: true, attributes: [ { attributeSlug: 'cor', textValue: 'Marrom Café' }, { attributeSlug: 'tamanho', textValue: 'G' } ] },
+      { sku: 'SF-CAM-015-OW-P', name: null, priceCents: 6990, compareAtPriceCents: null, stock: 4, isActive: true, attributes: [ { attributeSlug: 'cor', textValue: 'Off-White' }, { attributeSlug: 'tamanho', textValue: 'P' } ] },
+      { sku: 'SF-CAM-015-OW-M', name: null, priceCents: 6990, compareAtPriceCents: null, stock: 5, isActive: true, attributes: [ { attributeSlug: 'cor', textValue: 'Off-White' }, { attributeSlug: 'tamanho', textValue: 'M' } ] },
+      { sku: 'SF-CAM-015-OW-G', name: null, priceCents: 6990, compareAtPriceCents: null, stock: 3, isActive: true, attributes: [ { attributeSlug: 'cor', textValue: 'Off-White' }, { attributeSlug: 'tamanho', textValue: 'G' } ] }
+    ]
+  },
+  // 7. Variants (3 aromas) · Active · Untracked Stock (null) · On Sale
+  {
+    slug: 'vela-votiva-perfumada-sete-dias',
+    name: 'Vela Votiva Perfumada de 7 Dias Sagrada Família no Copo',
+    status: 'active',
+    sku: null,
+    shortDescription: 'Vela votiva em cera natural com queima limpa e três opções aromáticas.',
+    longDescriptionHtml: DEFAULT_LONG_DESC_HTML,
+    priceCents: 2990,
+    compareAtPriceCents: 3690,
+    stock: null,
+    images: [
+      { url: SEED_IMAGES.vela1, alt: 'Vela Votiva de 7 Dias Sagrada Família' }
+    ],
+    categories: [
+      { categorySlug: 'velas', subCategorySlugs: [ 'velas-de-7-dias' ], isPrimary: true, primarySubCategorySlug: 'velas-de-7-dias' }
+    ],
+    tagSlugs: [ 'sagrada-familia' ],
+    attributes: [
+      { attributeSlug: 'material', textValues: [ 'Cera Natural' ] }
+    ],
+    variants: [
+      { sku: 'SF-VEL-005-MIRRA', name: null, priceCents: 2990, compareAtPriceCents: 3690, stock: null, isActive: true, attributes: [ { attributeSlug: 'aroma', textValue: 'Mirra & Incenso' } ] },
+      { sku: 'SF-VEL-005-LAVAN', name: null, priceCents: 2990, compareAtPriceCents: 3690, stock: null, isActive: true, attributes: [ { attributeSlug: 'aroma', textValue: 'Lavanda Suave' } ] },
+      { sku: 'SF-VEL-005-SEMP', name: null, priceCents: 2790, compareAtPriceCents: 3490, stock: null, isActive: true, attributes: [ { attributeSlug: 'aroma', textValue: 'Sem Perfume' } ] }
+    ]
+  },
+  // 8. Variants (2 tamanhos) · Active · Low Stock (sum = 4)
+  {
+    slug: 'pulseira-nossa-senhora-das-gracas-banho-ouro',
+    name: 'Pulseira Medalha Milagrosa com Pérolas e Banho de Ouro 18k',
+    status: 'active',
+    sku: null,
+    shortDescription: 'Pulseira delicada em pérolas sintéticas com medalha de Nossa Senhora das Graças.',
+    longDescriptionHtml: DEFAULT_LONG_DESC_HTML,
+    priceCents: 6990,
+    compareAtPriceCents: null,
+    stock: 4,
+    images: [
+      { url: SEED_IMAGES.acessorio1, alt: 'Pulseira Medalha Milagrosa com Pérolas' }
+    ],
+    categories: [
+      { categorySlug: 'acessorios', subCategorySlugs: [ 'pulseiras' ], isPrimary: true, primarySubCategorySlug: 'pulseiras' }
+    ],
+    tagSlugs: [ 'n-sra-das-gracas', 'dia-das-maes' ],
+    attributes: [
+      { attributeSlug: 'material', textValues: [ 'Pérola' ] }
+    ],
+    variants: [
+      { sku: 'SF-ACE-023-P', name: null, priceCents: 6990, compareAtPriceCents: null, stock: 2, isActive: true, attributes: [ { attributeSlug: 'tamanho', textValue: 'P' } ] },
+      { sku: 'SF-ACE-023-G', name: null, priceCents: 6990, compareAtPriceCents: null, stock: 2, isActive: true, attributes: [ { attributeSlug: 'tamanho', textValue: 'G' } ] }
+    ]
+  },
+  // 9. Variants (3 kits, distinct prices) · Active · Out of Stock (0)
+  {
+    slug: 'kit-lembrancinha-batismo-dezena-marcador',
+    name: 'Kit Lembrancinha de Batismo com Dezena e Marcador em Linho',
+    status: 'active',
+    sku: null,
+    shortDescription: 'Conjunto especial para celebrar o Sacramento do Batismo com dezena e marcador.',
+    longDescriptionHtml: DEFAULT_LONG_DESC_HTML,
+    priceCents: 11800,
+    compareAtPriceCents: null,
+    stock: 0,
+    images: [
+      { url: SEED_IMAGES.presente2, alt: 'Kit Lembrancinha de Batismo' }
+    ],
+    categories: [
+      { categorySlug: 'presentes', subCategorySlugs: [ 'marcadores-de-pagina' ], isPrimary: true, primarySubCategorySlug: 'marcadores-de-pagina' },
+      { categorySlug: 'tercos', subCategorySlugs: [ 'dezenas' ], isPrimary: false }
+    ],
+    tagSlugs: [ 'batismo' ],
+    attributes: [],
+    variants: [
+      { sku: 'SF-PRE-024-KIT10', name: null, priceCents: 11800, compareAtPriceCents: null, stock: 0, isActive: true, attributes: [ { attributeSlug: 'kit', textValue: 'Kit 10 un.' } ] },
+      { sku: 'SF-PRE-024-KIT20', name: null, priceCents: 21900, compareAtPriceCents: null, stock: 0, isActive: true, attributes: [ { attributeSlug: 'kit', textValue: 'Kit 20 un.' } ] },
+      { sku: 'SF-PRE-024-KIT30', name: null, priceCents: 31500, compareAtPriceCents: null, stock: 0, isActive: true, attributes: [ { attributeSlug: 'kit', textValue: 'Kit 30 un.' } ] }
+    ]
+  },
+  // 10. Simple · Draft · Low Stock (4) · On Sale
+  {
+    slug: 'livro-tratado-da-verdadeira-devocao-capa-luxo',
+    name: 'Livro Tratado da Verdadeira Devoção à Santíssima Virgem — Luxo',
+    status: 'draft',
+    sku: 'SF-BIB-027',
+    shortDescription: 'Clássico da espiritualidade mariana por São Luís Maria Grignion de Montfort.',
+    longDescriptionHtml: DEFAULT_LONG_DESC_HTML,
+    priceCents: 4990,
+    compareAtPriceCents: 6490,
+    stock: 4,
+    images: [
+      { url: SEED_IMAGES.livros, alt: 'Livro Tratado da Verdadeira Devoção' }
+    ],
+    categories: [
+      { categorySlug: 'biblias-e-livros', subCategorySlugs: [ 'santos-e-biografias' ], isPrimary: true, primarySubCategorySlug: 'santos-e-biografias' }
+    ],
+    tagSlugs: [ 'n-sra-das-gracas' ],
+    attributes: []
+  },
+  // 11. Variants (2 cores) · Draft · In Stock
+  {
+    slug: 'anjo-da-guarda-infantil-resina-15cm',
+    name: 'Anjo da Guarda Infantil em Resina Pintura Suave 15cm',
+    status: 'draft',
+    sku: null,
+    shortDescription: 'Imagem delicada do Anjo da Guarda para quarto infantil e presente de batizado.',
+    longDescriptionHtml: DEFAULT_LONG_DESC_HTML,
+    priceCents: 9290,
+    compareAtPriceCents: null,
+    stock: 10,
+    images: [
+      { url: SEED_IMAGES.resinaClassica, alt: 'Anjo da Guarda Infantil 15cm' }
+    ],
+    categories: [
+      { categorySlug: 'imagens', subCategorySlugs: [ 'anjos' ], isPrimary: true, primarySubCategorySlug: 'anjos' }
+    ],
+    tagSlugs: [ 'anjo-da-guarda', 'batismo' ],
+    attributes: [
+      { attributeSlug: 'material', textValues: [ 'Resina' ] },
+      { attributeSlug: 'altura', numericValue: 15 }
+    ],
+    variants: [
+      { sku: 'SF-IMG-025-AZUL', name: null, priceCents: 9290, compareAtPriceCents: null, stock: 5, isActive: true, attributes: [ { attributeSlug: 'cor', textValue: 'Azul Celeste' } ] },
+      { sku: 'SF-IMG-025-ROSA', name: null, priceCents: 9290, compareAtPriceCents: null, stock: 5, isActive: true, attributes: [ { attributeSlug: 'cor', textValue: 'Rosa Nude' } ] }
+    ]
+  },
+  // 12. Simple · Archived · Out of Stock
+  {
+    slug: 'imagem-sao-jose-operario-po-de-marmore-20cm',
+    name: 'Imagem São José Operário em Pó de Mármore 20cm (Edição Anterior)',
+    status: 'archived',
+    sku: 'SF-IMG-032',
+    shortDescription: 'Escultura de São José Operário em pó de mármore com acabamento fosco.',
+    longDescriptionHtml: DEFAULT_LONG_DESC_HTML,
+    priceCents: 13490,
+    compareAtPriceCents: null,
+    stock: 0,
+    images: [
+      { url: SEED_IMAGES.escultura, alt: 'Imagem São José Operário 20cm' }
+    ],
+    categories: [
+      { categorySlug: 'imagens', subCategorySlugs: [ 'santos-de-devocao' ], isPrimary: true, primarySubCategorySlug: 'santos-de-devocao' }
+    ],
+    tagSlugs: [ 'sao-jose' ],
+    attributes: [
+      { attributeSlug: 'material', textValues: [ 'Pó de Mármore' ] },
+      { attributeSlug: 'altura', numericValue: 20 }
+    ]
+  }
+];
+
 async function seedAdminUser() {
   // db.ts has already loaded the root .env into process.env.
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
@@ -386,11 +779,149 @@ async function seedAttributes() {
   console.log( `Attributes seed complete (created ${ createdAttributes } attributes)` );
 }
 
+async function seedProducts() {
+  const [ categories, subCategories, tags, attributes ] = await Promise.all( [
+    db.orm.public.Category.select( 'id', 'slug' ).all(),
+    db.orm.public.SubCategory.select( 'id', 'categoryId', 'slug' ).all(),
+    db.orm.public.Tag.select( 'id', 'slug' ).all(),
+    db.orm.public.Attribute.select( 'id', 'slug' ).all()
+  ] );
+
+  const categoryIdBySlug = new Map( categories.map( ( c ) => [ c.slug, c.id ] ) );
+  const subCategoryIdByKey = new Map( subCategories.map( ( s ) => [ `${ s.categoryId }:${ s.slug }`, s.id ] ) );
+  const tagIdBySlug = new Map( tags.map( ( t ) => [ t.slug, t.id ] ) );
+  const attributeIdBySlug = new Map( attributes.map( ( a ) => [ a.slug, a.id ] ) );
+
+  let createdProducts = 0;
+
+  for ( const item of PRODUCT_SEEDS ) {
+    // Idempotent check by slug so existing products edited in /admin are preserved.
+    const existing = await db.orm.public.Product.first( { slug: item.slug } );
+    if ( existing ) {
+      continue;
+    }
+
+    const variants = item.variants ?? [];
+    const hasVariants = variants.length > 0;
+    const resolvedPricing = hasVariants
+      ? resolveLowestVariantPricing( variants, item.priceCents )
+      : { priceCents: item.priceCents, compareAtPriceCents: item.compareAtPriceCents };
+    const resolvedStock = computeEffectiveProductStock( hasVariants, variants, item.stock );
+
+    await db.transaction( async ( tx ) => {
+      const created = await tx.orm.public.Product.create( {
+        name: item.name,
+        slug: item.slug,
+        status: item.status,
+        sku: hasVariants ? null : item.sku,
+        shortDescription: item.shortDescription,
+        longDescriptionHtml: item.longDescriptionHtml,
+        seoTitle: item.seoTitle ?? null,
+        seoDescription: item.seoDescription ?? null,
+        priceCents: resolvedPricing.priceCents,
+        compareAtPriceCents: resolvedPricing.compareAtPriceCents,
+        stock: resolvedStock,
+        hasVariants
+      } );
+
+      const variantIdBySku = new Map<string, number>();
+      for ( const variant of variants ) {
+        const createdVariant = await tx.orm.public.ProductVariant.create( {
+          productId: created.id,
+          sku: variant.sku,
+          name: variant.name,
+          priceCents: variant.priceCents,
+          compareAtPriceCents: variant.compareAtPriceCents,
+          stock: variant.stock,
+          isActive: variant.isActive
+        } );
+        variantIdBySku.set( variant.sku, createdVariant.id );
+
+        for ( const vAttr of variant.attributes ) {
+          const attributeId = attributeIdBySlug.get( vAttr.attributeSlug );
+          if ( attributeId === undefined ) {
+            continue;
+          }
+          await tx.orm.public.ProductVariantAttributeValue.create( {
+            variantId: createdVariant.id,
+            attributeId,
+            textValue: vAttr.textValue
+          } );
+        }
+      }
+
+      for ( const [ index, image ] of item.images.entries() ) {
+        await tx.orm.public.ProductImage.create( {
+          productId: created.id,
+          variantId: image.variantSku ? ( variantIdBySku.get( image.variantSku ) ?? null ) : null,
+          url: image.url,
+          alt: image.alt,
+          backgroundRemoved: false,
+          position: index
+        } );
+      }
+
+      for ( const catLink of item.categories ) {
+        const categoryId = categoryIdBySlug.get( catLink.categorySlug );
+        if ( categoryId === undefined ) {
+          continue;
+        }
+        await tx.orm.public.ProductCategory.create( {
+          productId: created.id,
+          categoryId,
+          isPrimary: catLink.isPrimary
+        } );
+
+        for ( const subSlug of catLink.subCategorySlugs ) {
+          const subCategoryId = subCategoryIdByKey.get( `${ categoryId }:${ subSlug }` );
+          if ( subCategoryId === undefined ) {
+            continue;
+          }
+          await tx.orm.public.ProductSubCategory.create( {
+            productId: created.id,
+            subCategoryId,
+            isPrimary: catLink.isPrimary && catLink.primarySubCategorySlug === subSlug
+          } );
+        }
+      }
+
+      for ( const tagSlug of item.tagSlugs ) {
+        const tagId = tagIdBySlug.get( tagSlug );
+        if ( tagId === undefined ) {
+          continue;
+        }
+        await tx.orm.public.ProductTag.create( {
+          productId: created.id,
+          tagId
+        } );
+      }
+
+      for ( const pAttr of item.attributes ) {
+        const attributeId = attributeIdBySlug.get( pAttr.attributeSlug );
+        if ( attributeId === undefined ) {
+          continue;
+        }
+        await tx.orm.public.ProductAttributeValue.create( {
+          productId: created.id,
+          attributeId,
+          textValues: pAttr.textValues ?? [],
+          numericValue: pAttr.numericValue ?? null
+        } );
+      }
+    } );
+
+    createdProducts += 1;
+  }
+
+  console.log( `Products seed complete (created ${ createdProducts } products)` );
+}
+
 async function seed() {
   await seedAdminUser();
   await seedCategories();
   await seedTags();
   await seedAttributes();
+  await seedProducts();
 }
 
 try {

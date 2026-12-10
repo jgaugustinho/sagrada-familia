@@ -4,6 +4,7 @@ import { AttributesModule } from './attributes/attributes.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { ProductsModule } from './products/products.module.js';
 import { TagsModule } from './tags/tags.module.js';
 
 @Module( {
@@ -16,6 +17,7 @@ import { TagsModule } from './tags/tags.module.js';
     AuthModule,
     AttributesModule,
     CategoriesModule,
+    ProductsModule,
     TagsModule
   ]
 } )

@@ -1,10 +1,13 @@
 <template>
-  <Sheet :open="open" @update:open="emit( 'update:open', $event )">
+  <Sheet :open="open" @update:open="handleSheetOpenChange">
     <SheetContent side="right" class="w-[92vw] sm:max-w-xl lg:max-w-2xl p-0 gap-0 flex flex-col bg-card text-foreground">
       <template v-if="product">
         <SheetHeader class="border-b border-gold-light/25 bg-surface/45 px-6 py-4 pr-12 text-left shrink-0 space-y-0">
           <div class="flex items-center gap-4 min-w-0">
-            <img class="aspect-square size-20 sm:size-24 rounded-xl border border-gold-light/40 bg-card object-cover shrink-0 shadow-warm-sm" :src="getCoverImageUrl( product )" :alt="product.name" />
+            <img class="aspect-square size-20 sm:size-24 rounded-xl border border-gold-light/40 bg-card object-cover shrink-0 shadow-warm-sm" v-if="product.coverImageUrl" :src="product.coverImageUrl" :alt="product.name" />
+            <div class="aspect-square size-20 sm:size-24 rounded-xl border border-gold-light/40 bg-card flex items-center justify-center shrink-0 shadow-warm-sm text-muted-foreground/70" aria-hidden="true" v-else>
+              <Package class="size-8" />
+            </div>
 
             <div class="min-w-0 flex-1 space-y-1.5">
               <div class="flex flex-wrap items-center gap-2">
@@ -29,7 +32,7 @@
 
               <SheetDescription class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                 <span class="font-mono" v-if="!product.hasVariants">{{ draftSku.trim() || product.sku }}</span>
-                <span v-else>{{ product.variants.length }} {{ product.variants.length === 1 ? 'variação' : 'variações' }} &bull; SKU por variação</span>
+                <span v-else>{{ product.variantCount }} {{ product.variantCount === 1 ? 'variação' : 'variações' }} &bull; SKU por variação</span>
                 <span aria-hidden="true" v-if="!product.hasVariants">&bull;</span>
                 <span v-if="!product.hasVariants">Produto simples</span>
               </SheetDescription>
@@ -59,7 +62,7 @@
                 Nome do produto
               </Label>
 
-              <Input id="quick-edit-name" type="text" class="h-10 rounded-xl border-gold-light/50 bg-background" placeholder="Ex.: Imagem Sagrada Família 30cm" v-model="draftName" />
+              <Input id="quick-edit-name" type="text" class="h-10 rounded-xl border-gold-light/50 bg-background" placeholder="Ex.: Imagem Sagrada Família 30cm" :maxlength="PRODUCT_NAME_MAX_LENGTH" v-model="draftName" />
             </div>
 
             <div class="space-y-1.5 sm:col-span-4" v-if="!product.hasVariants">
@@ -67,7 +70,11 @@
                 SKU
               </Label>
 
-              <Input id="quick-edit-sku" type="text" class="h-10 rounded-xl border-gold-light/50 bg-background font-mono text-xs sm:text-sm" placeholder="SF-IMG-001" v-model="draftSku" />
+              <Input id="quick-edit-sku" type="text" class="h-10 rounded-xl border-gold-light/50 bg-background font-mono text-xs sm:text-sm" placeholder="SF-IMG-001" :class="skuError ? 'border-destructive focus-visible:ring-destructive/40' : ''" :maxlength="PRODUCT_SKU_MAX_LENGTH" v-model="draftSku" />
+
+              <p class="text-[11px] font-medium text-destructive" v-if="skuError">
+                {{ skuError }}
+              </p>
             </div>
           </div>
 
@@ -78,14 +85,14 @@
                 Categoria principal
               </Label>
 
-              <Select :model-value="draftCategorySlug" @update:model-value="handleCategoryChange">
+              <Select :model-value="draftCategoryValue" @update:model-value="handleCategoryChange">
                 <SelectTrigger id="quick-edit-category" class="h-10 rounded-xl border-gold-light/50 bg-background">
                   <SelectValue placeholder="Selecione uma categoria" />
                 </SelectTrigger>
 
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem v-for="category in categories" :key="category.slug" :value="category.slug">
+                    <SelectItem v-for="category in categories" :key="category.id" :value="String( category.id )">
                       {{ category.name }}
                     </SelectItem>
                   </SelectGroup>
@@ -98,14 +105,15 @@
                 Subcategoria principal
               </Label>
 
-              <Select v-model="draftSubCategorySlug">
+              <Select :disabled="availableSubCategories.length === 0" v-model="draftSubCategoryValue">
                 <SelectTrigger id="quick-edit-subcategory" class="h-10 rounded-xl border-gold-light/50 bg-background">
-                  <SelectValue placeholder="Opcional" />
+                  <SelectValue :placeholder="availableSubCategories.length === 0 ? 'Sem subcategorias' : 'Opcional'" />
                 </SelectTrigger>
 
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem v-for="sub in availableSubCategories" :key="sub.slug" :value="sub.slug">
+                    <SelectItem value="__none__">Nenhuma (categoria pai)</SelectItem>
+                    <SelectItem v-for="sub in availableSubCategories" :key="sub.id" :value="String( sub.id )">
                       {{ sub.name }}
                     </SelectItem>
                   </SelectGroup>
@@ -199,13 +207,13 @@
 
         <SheetFooter class="flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 border-t border-gold-light/25 bg-surface/40 px-6 py-4 shrink-0">
           <div class="flex items-center gap-2">
-            <Button type="button" variant="outline" size="sm" class="h-9 rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" @click="emit( 'duplicate', product )">
+            <Button type="button" variant="outline" size="sm" class="h-9 rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" :disabled="isSubmitting" @click="emit( 'duplicate', product )">
               <Copy class="size-3.5 text-gold-dark" aria-hidden="true" />
               <span>Duplicar</span>
             </Button>
 
             <Button variant="outline" size="sm" class="h-9 rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" :as-child="true">
-              <RouterLink :to="{ name: 'product-edit', params: { id: product.id } }">
+              <RouterLink :to="{ name: 'product-edit', params: { id: String( product.id ) } }">
                 <Pencil class="size-3.5 text-gold-dark" aria-hidden="true" />
                 <span>Edição completa</span>
               </RouterLink>
@@ -213,12 +221,12 @@
           </div>
 
           <div class="flex items-center justify-end gap-2">
-            <Button type="button" variant="outline" class="h-9 rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" @click="emit( 'update:open', false )">
+            <Button type="button" variant="outline" class="h-9 rounded-xl border-gold-light/50 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" :disabled="isSubmitting" @click="handleSheetOpenChange( false )">
               Cancelar
             </Button>
 
-            <Button type="submit" form="quick-edit-product-form" class="h-9 rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="!isDirty || !isValid">
-              Salvar alterações
+            <Button type="submit" form="quick-edit-product-form" class="h-9 rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="!isDirty || !isValid || isSubmitting">
+              {{ isSubmitting ? 'Salvando...' : 'Salvar alterações' }}
             </Button>
           </div>
         </SheetFooter>
@@ -230,65 +238,74 @@
 <script setup lang="ts">
   import type { AcceptableValue } from 'reka-ui';
   import { computed, ref, watch } from 'vue';
-  import { Copy, Pencil, Tag, X } from '@lucide/vue';
+  import { Copy, Package, Pencil, Tag, X } from '@lucide/vue';
   import { RouterLink } from 'vue-router';
+  import { PRODUCT_NAME_MAX_LENGTH, PRODUCT_SKU_MAX_LENGTH, type CategoryDto, type ProductListItemDto, type ProductStatus, type QuickUpdateProductRequest } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
   import { Input } from '@sagrada-familia/ui/input';
   import { Label } from '@sagrada-familia/ui/label';
   import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@sagrada-familia/ui/select';
+  import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@sagrada-familia/ui/sheet';
   import CurrencyCentsInput from '@/components/common/CurrencyCentsInput.vue';
   import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
-  import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@sagrada-familia/ui/sheet';
-  import { useCatalogStore } from '@/composables/useCatalogStore';
-  import type { QuickEditProductPayload } from '@/composables/useProductsTable';
-  import { formatCurrencyCents, formatDateTime, getCoverImageUrl, getDiscountPercentageCents, getEffectiveProductStock, getPixPriceCents, getPrimaryCategoryLabels, getProductStatusMeta, getStockStatusMeta, PRODUCT_STATUS_META, type AdminProduct, type ProductStatus } from '@/data/products';
+  import { formatCurrencyCents, formatDateTime, getDiscountPercentageCents, getPixPriceCents, getPrimaryCategorySummary, getProductStatusMeta, getStockStatusMeta, PRODUCT_STATUS_META } from '@/lib/products';
+
+  const NO_SUBCATEGORY_VALUE = '__none__';
 
   const props = defineProps<{
     open: boolean;
-    product: AdminProduct | null;
+    product: ProductListItemDto | null;
+    categories: CategoryDto[];
+    isSubmitting?: boolean;
+    skuError?: string | null;
   }>();
 
   const emit = defineEmits<{
     'update:open': [ value: boolean ];
-    duplicate: [ product: AdminProduct ];
-    save: [ productId: string, payload: QuickEditProductPayload ];
+    duplicate: [ product: ProductListItemDto ];
+    save: [ productId: number, payload: QuickUpdateProductRequest ];
+    clearSkuError: [];
   }>();
-
-  const { categories, getCategoryBySlug } = useCatalogStore();
 
   const draftName = ref<string>( '' );
   const draftSku = ref<string>( '' );
-  const draftCategorySlug = ref<string>( '' );
-  const draftSubCategorySlug = ref<string>( '' );
+  const draftCategoryValue = ref<string>( '' );
+  const draftSubCategoryValue = ref<string>( NO_SUBCATEGORY_VALUE );
   const draftPriceCents = ref<number | null>( null );
   const draftOriginalPriceCents = ref<number | null>( null );
   const draftStock = ref<string>( '' );
   const draftStatus = ref<ProductStatus>( 'active' );
 
-  const syncFormFromProduct = ( product: AdminProduct | null ) => {
+  const syncFormFromProduct = ( product: ProductListItemDto | null ) => {
     if ( !product ) {
       return;
     }
 
-    const primaryLabels = getPrimaryCategoryLabels( product, categories.value );
+    const summary = getPrimaryCategorySummary( product );
 
     draftName.value = product.name;
     draftSku.value = product.sku ?? '';
-    draftCategorySlug.value = primaryLabels.categorySlug;
-    draftSubCategorySlug.value = primaryLabels.subCategorySlug;
-    const effectiveStock = getEffectiveProductStock( product );
+    draftCategoryValue.value = summary.categoryId !== null ? String( summary.categoryId ) : '';
+    draftSubCategoryValue.value = summary.subCategoryId !== null ? String( summary.subCategoryId ) : NO_SUBCATEGORY_VALUE;
     draftPriceCents.value = product.priceCents;
     draftOriginalPriceCents.value = product.compareAtPriceCents ?? null;
-    draftStock.value = effectiveStock === null ? '' : String( effectiveStock );
+    draftStock.value = product.stock === null ? '' : String( product.stock );
     draftStatus.value = product.status;
   };
 
-  watch( [ () => props.open, () => props.product ], ( [ isOpen, currentProduct ] ) => {
+  watch( [ () => props.open, () => props.product?.id ], ( [ isOpen ] ) => {
+    const currentProduct = props.product;
     if ( isOpen && currentProduct ) {
       syncFormFromProduct( currentProduct );
     }
   }, { immediate: true } );
+
+  watch( draftSku, () => {
+    if ( props.skuError ) {
+      emit( 'clearSkuError' );
+    }
+  } );
 
   const statusOptions = [
     PRODUCT_STATUS_META.active,
@@ -296,8 +313,24 @@
     PRODUCT_STATUS_META.archived
   ];
 
+  const draftCategoryId = computed<number | null>( () => {
+    const parsed = Number( draftCategoryValue.value );
+    return Number.isInteger( parsed ) && parsed > 0 ? parsed : null;
+  } );
+
+  const draftSubCategoryId = computed<number | null>( () => {
+    if ( !draftSubCategoryValue.value || draftSubCategoryValue.value === NO_SUBCATEGORY_VALUE ) {
+      return null;
+    }
+    const parsed = Number( draftSubCategoryValue.value );
+    return Number.isInteger( parsed ) && parsed > 0 ? parsed : null;
+  } );
+
   const availableSubCategories = computed( () => {
-    return getCategoryBySlug( draftCategorySlug.value )?.subCategories ?? [];
+    if ( draftCategoryId.value === null ) {
+      return [];
+    }
+    return props.categories.find( ( cat ) => cat.id === draftCategoryId.value )?.subCategories ?? [];
   } );
 
   const handleCategoryChange = ( value: AcceptableValue ) => {
@@ -305,8 +338,10 @@
       return;
     }
 
-    draftCategorySlug.value = value;
-    draftSubCategorySlug.value = getCategoryBySlug( value )?.subCategories[ 0 ]?.slug ?? '';
+    draftCategoryValue.value = value;
+    const nextCategoryId = Number( value );
+    const firstSub = props.categories.find( ( cat ) => cat.id === nextCategoryId )?.subCategories[ 0 ];
+    draftSubCategoryValue.value = firstSub ? String( firstSub.id ) : NO_SUBCATEGORY_VALUE;
   };
 
   const parsedStock = computed<number | null>( () => {
@@ -347,7 +382,7 @@
     return (
       draftName.value.trim().length > 0
       && skuValid
-      && draftCategorySlug.value.length > 0
+      && draftCategoryId.value !== null
       && isPriceValid.value
       && isStockValid.value
       && !originalPriceError.value
@@ -364,7 +399,7 @@
 
   const liveStockMeta = computed( () => {
     if ( props.product?.hasVariants ) {
-      return getStockStatusMeta( getEffectiveProductStock( props.product ) );
+      return getStockStatusMeta( props.product.stock );
     }
 
     if ( parsedStock.value === null ) {
@@ -390,7 +425,7 @@
       return false;
     }
 
-    const primaryLabels = getPrimaryCategoryLabels( product, categories.value );
+    const primarySummary = getPrimaryCategorySummary( product );
     const skuChanged = !product.hasVariants && draftSku.value.trim() !== ( product.sku ?? '' );
     const priceChanged = !product.hasVariants && (
       draftPriceCents.value !== product.priceCents
@@ -402,27 +437,36 @@
     return (
       draftName.value.trim() !== product.name
       || skuChanged
-      || draftCategorySlug.value !== primaryLabels.categorySlug
-      || draftSubCategorySlug.value !== primaryLabels.subCategorySlug
+      || draftCategoryId.value !== primarySummary.categoryId
+      || draftSubCategoryId.value !== primarySummary.subCategoryId
       || priceChanged
       || stockChanged
       || draftStatus.value !== product.status
     );
   } );
 
+  const handleSheetOpenChange = ( open: boolean ) => {
+    if ( !open && props.isSubmitting ) {
+      return;
+    }
+    emit( 'update:open', open );
+  };
+
   const handleSubmit = () => {
-    if ( !props.product || !isValid.value || !isDirty.value ) {
+    if ( !props.product || !isValid.value || !isDirty.value || draftCategoryId.value === null || props.isSubmitting ) {
       return;
     }
 
     emit( 'save', props.product.id, {
       name: draftName.value.trim(),
-      sku: props.product.hasVariants ? undefined : draftSku.value.trim(),
-      categorySlug: draftCategorySlug.value,
-      subCategorySlug: draftSubCategorySlug.value,
-      priceCents: props.product.hasVariants ? props.product.priceCents : ( draftPriceCents.value ?? 0 ),
-      compareAtPriceCents: props.product.hasVariants ? props.product.compareAtPriceCents : ( draftOriginalPriceCents.value ?? undefined ),
-      stock: props.product.hasVariants ? getEffectiveProductStock( props.product ) : ( parsedStock.value === null ? null : Math.round( parsedStock.value ) ),
+      ...( props.product.hasVariants ? {} : {
+        sku: draftSku.value.trim(),
+        priceCents: draftPriceCents.value ?? 0,
+        compareAtPriceCents: draftOriginalPriceCents.value ?? null,
+        stock: parsedStock.value === null ? null : Math.round( parsedStock.value )
+      } ),
+      categoryId: draftCategoryId.value,
+      subCategoryId: availableSubCategories.value.length > 0 ? draftSubCategoryId.value : null,
       status: draftStatus.value
     } );
   };
