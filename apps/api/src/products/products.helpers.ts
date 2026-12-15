@@ -1,6 +1,8 @@
-import { computeEffectiveProductStock, getDiscountPercentageCents, getEffectivePriceRangeCents, getStockStatus, matchesCatalogSearch, PRODUCT_SLUG_MAX_LENGTH, slugifyText, type ProductCategoryAssignmentDto, type ProductDetailDto, type ProductDetailVariantDto, type ProductListCategorySummaryDto, type ProductListFilterParams, type ProductListItemDto, type ProductListKpiDto, type ProductListVariantSummaryDto, type ProductSortColumn, type ProductSortDirection, type ProductStatus } from '@sagrada-familia/contracts';
+import { computeEffectiveProductStock, getDiscountPercentageCents, getEffectivePriceRangeCents, getStockStatus, matchesCatalogSearch, pickDefaultProductImageUrl, pickThumbnailProductImageUrl, PRODUCT_SLUG_MAX_LENGTH, slugifyText, type ProductCategoryAssignmentDto, type ProductDetailDto, type ProductDetailVariantDto, type ProductImageVariantDto, type ProductListCategorySummaryDto, type ProductListFilterParams, type ProductListItemDto, type ProductListKpiDto, type ProductListVariantSummaryDto, type ProductSortColumn, type ProductSortDirection, type ProductStatus } from '@sagrada-familia/contracts';
 
 export { computeEffectiveProductStock };
+
+export type ProductImageVariantsResolver = ( storagePrefix: string, widths: readonly number[] ) => ProductImageVariantDto[];
 
 export interface LoadedVariantAttributeRow {
   variantId: number;
@@ -27,7 +29,8 @@ interface LoadedProductVariantRow {
 }
 
 interface LoadedProductImageRow {
-  url: string;
+  storagePrefix: string;
+  widths: readonly number[];
   variantId: number | null;
 }
 
@@ -138,9 +141,13 @@ function formatVariantOptionSummary( variant: Pick<LoadedProductVariantRow, 'nam
   return variant.name?.trim() || variant.sku;
 }
 
-function resolveCoverImageUrl( images: readonly LoadedProductImageRow[] ): string | null {
-  const sharedCover = images.find( ( img ) => img.variantId === null );
-  return sharedCover?.url ?? images[ 0 ]?.url ?? null;
+function resolveCoverImageUrl( images: readonly LoadedProductImageRow[], resolveImageVariants: ProductImageVariantsResolver ): string | null {
+  const cover = images.find( ( img ) => img.variantId === null ) ?? images[ 0 ];
+  if ( !cover ) {
+    return null;
+  }
+
+  return pickThumbnailProductImageUrl( resolveImageVariants( cover.storagePrefix, cover.widths ) );
 }
 
 export function filterProductRecords(
@@ -327,9 +334,12 @@ export function computeKpiStats( records: readonly LoadedProductListRecord[] ): 
 
 export interface LoadedProductDetailImageRow {
   id: number;
-  url: string;
+  storagePrefix: string;
+  fileSlug: string;
+  isFileSlugManual: boolean;
   alt: string;
-  backgroundRemoved: boolean;
+  isAltManual: boolean;
+  widths: readonly number[];
   position: number;
   variantId: number | null;
 }
@@ -371,7 +381,7 @@ export interface LoadedProductDetailRecord {
   attributeValues: LoadedProductDetailAttributeRow[];
 }
 
-export function toProductDetailDto( record: LoadedProductDetailRecord ): ProductDetailDto {
+export function toProductDetailDto( record: LoadedProductDetailRecord, resolveImageVariants: ProductImageVariantsResolver ): ProductDetailDto {
   const subCategoryIdsByParentId = new Map<number, number[]>();
   const primarySubIdByParentId = new Map<number, number>();
 
@@ -440,14 +450,23 @@ export function toProductDetailDto( record: LoadedProductDetailRecord ): Product
     stock: record.stock,
     hasVariants: record.hasVariants,
     lastVariantSeq: record.lastVariantSeq,
-    images: record.images.map( ( img ) => ( {
-      id: img.id,
-      url: img.url,
-      alt: img.alt,
-      backgroundRemoved: img.backgroundRemoved,
-      position: img.position,
-      variantId: img.variantId
-    } ) ),
+    images: record.images.map( ( img ) => {
+      const imageVariants = resolveImageVariants( img.storagePrefix, img.widths );
+
+      return {
+        id: img.id,
+        url: pickDefaultProductImageUrl( imageVariants ),
+        alt: img.alt,
+        fileSlug: img.fileSlug,
+        isFileSlugManual: img.isFileSlugManual,
+        isAltManual: img.isAltManual,
+        storagePrefix: img.storagePrefix,
+        widths: [ ...img.widths ],
+        variants: imageVariants,
+        position: img.position,
+        variantId: img.variantId
+      };
+    } ),
     categories,
     tagIds: record.tags.map( ( tag ) => tag.tagId ),
     attributeValues: record.attributeValues.map( ( av ) => ( {
@@ -484,7 +503,7 @@ export function buildUniqueProductSlug( rawBase: string, usedSlugs: ReadonlySet<
   return candidate;
 }
 
-export function toProductListItemDto( record: LoadedProductListRecord ): ProductListItemDto {
+export function toProductListItemDto( record: LoadedProductListRecord, resolveImageVariants: ProductImageVariantsResolver ): ProductListItemDto {
   const priceRange = getEffectivePriceRangeCents( record );
   const effectiveStock = computeEffectiveProductStock( record.hasVariants, record.variants, record.stock );
   const discountPercent = getDiscountPercentageCents( record.priceCents, record.compareAtPriceCents );
@@ -556,7 +575,7 @@ export function toProductListItemDto( record: LoadedProductListRecord ): Product
     stock: effectiveStock,
     hasVariants: record.hasVariants,
     variantCount: variants.length,
-    coverImageUrl: resolveCoverImageUrl( record.images ),
+    coverImageUrl: resolveCoverImageUrl( record.images, resolveImageVariants ),
     categories,
     variants,
     createdAt: record.createdAt.toISOString(),

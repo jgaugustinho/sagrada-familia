@@ -69,12 +69,18 @@
         </ul>
       </div>
 
+      <!-- Save Outcome Unknown (Timeout / Network Failure) -->
+      <div role="alert" class="flex items-start gap-2 rounded-xl border border-amber-600/30 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-900" v-if="isSaveBlocked">
+        <CircleAlert class="size-3.5 mt-px shrink-0" aria-hidden="true" />
+        <span>O último salvamento não foi confirmado. Recarregue o produto antes de salvar de novo.</span>
+      </div>
+
       <!-- Unified Save & Duplicate Actions -->
       <div class="space-y-2.5 pt-1">
-        <Button type="button" class="w-full h-10 rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm btn-sheen cursor-pointer" :disabled="isPrimarySaveDisabled || isSaving || isDuplicating" @click="emit( 'save' )">
-          <Loader2 class="size-4 animate-spin" aria-hidden="true" v-if="isSaving" />
+        <Button type="button" class="w-full h-10 rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm btn-sheen cursor-pointer" :disabled="isPrimarySaveDisabled || isSaving || isDuplicating || isSaveBlocked || isReadingPhotos" @click="emit( 'save' )">
+          <Loader2 class="size-4 animate-spin" aria-hidden="true" v-if="isSaving || isReadingPhotos" />
           <component class="size-4" aria-hidden="true" v-else :is="primaryButtonIcon" />
-          <span>{{ isSaving ? 'Salvando...' : primaryButtonLabel }}</span>
+          <span>{{ isSaving ? savingLabel : isReadingPhotos ? 'Carregando fotos...' : primaryButtonLabel }}</span>
         </Button>
 
         <Button type="button" variant="outline" class="w-full h-9 rounded-xl border-gold-light/55 bg-background text-foreground hover:bg-surface hover:text-gold-dark text-xs font-semibold cursor-pointer" v-if="isEditMode" :disabled="isSaving || isDuplicating" @click="emit( 'duplicate' )">
@@ -105,6 +111,9 @@
     canSaveDraft: boolean;
     isSaving?: boolean;
     isDuplicating?: boolean;
+    isReadingPhotos?: boolean;
+    uploadProgress?: { done: number; total: number } | null;
+    isSaveBlocked?: boolean;
     validationErrors: Record<string, string>;
     createdAt?: string;
     updatedAt?: string;
@@ -127,6 +136,11 @@
 
   const isPrimarySaveDisabled = computed<boolean>( () => {
     return props.status !== 'active' && !props.canSaveDraft;
+  } );
+
+  const savingLabel = computed<string>( () => {
+    const progress = props.uploadProgress;
+    return progress && progress.total > 0 ? `Enviando imagens ${ progress.done }/${ progress.total }...` : 'Salvando...';
   } );
 
   const primaryButtonLabel = computed<string>( () => {

@@ -1,16 +1,68 @@
-import { computeEffectiveProductStock, getEffectivePriceRangeCents, normalizeBasicSearchText, PRODUCT_NAME_MAX_LENGTH, PRODUCT_SHORT_DESCRIPTION_MAX_LENGTH, PRODUCT_SLUG_MAX_LENGTH, PRODUCT_SLUG_REGEX, slugifyText, type AttributeDto, type CategoryDto, type ProductAttributeValueInput, type ProductCategoryAssignmentDto, type ProductDetailDto, type ProductStatus, type ProductVariantInput, type SaveProductRequest } from '@sagrada-familia/contracts';
+import { computeEffectiveProductStock, getEffectivePriceRangeCents, normalizeBasicSearchText, normalizeImageFileSlug, PRODUCT_IMAGE_ALT_MAX_LENGTH, PRODUCT_IMAGE_MAX_PER_VARIANT_COUNT, PRODUCT_IMAGE_MAX_SHARED_COUNT, PRODUCT_IMAGE_MIN_SOURCE_PX, PRODUCT_NAME_MAX_LENGTH, PRODUCT_SHORT_DESCRIPTION_MAX_LENGTH, PRODUCT_SLUG_MAX_LENGTH, PRODUCT_SLUG_REGEX, slugifyText, type AttributeDto, type CategoryDto, type ProductAttributeValueInput, type ProductCategoryAssignmentDto, type ProductDetailDto, type ProductImageInput, type ProductStatus, type ProductVariantInput, type SaveProductRequest, type UploadedProductImageDto } from '@sagrada-familia/contracts';
+import { isSquareEnough, LOW_RESOLUTION_PX, type ImageSize } from '@/lib/square-crop';
 
 export { computeEffectiveProductStock, getEffectivePriceRangeCents };
 
 export type AvailabilityState = 'idle' | 'checking' | 'available' | 'taken';
 
+export const UNNAMED_PRODUCT_LABEL = 'Produto sem nome';
+
+// `processed: null` marks a raw photo that was selected but never adjusted in the cropper.
+export interface PendingImageUpload {
+  processed: Blob | null;
+  original: File | null;
+}
+
 export interface ProductEditorImageItem {
   id: string;
+  persistedId: number | null;
   url: string;
   alt: string;
-  backgroundRemoved: boolean;
+  isAltManual: boolean;
+  fileSlug: string;
+  isFileSlugManual: boolean;
+  storagePrefix: string | null;
+  widths: number[];
   variantKey: string | null;
+  pendingUpload: PendingImageUpload | null;
+  sourceSize: ImageSize | null;
+  // Reason why the last save could not upload this photo.
+  uploadError?: string;
 }
+
+export type ProductImageReadiness = 'needs-crop' | 'original' | 'adjusted';
+
+type ImageReadinessInput = Pick<ProductEditorImageItem, 'pendingUpload' | 'sourceSize'>;
+
+// Raw square photos are publishable as-is (cropped automatically on save); anything else raw must be cropped first.
+export const getImageReadiness = ( image: ImageReadinessInput ): ProductImageReadiness => {
+  const isRaw = image.pendingUpload !== null && image.pendingUpload.processed === null;
+  if ( !isRaw ) {
+    return 'adjusted';
+  }
+
+  const size = image.sourceSize;
+  if ( !size || Math.min( size.width, size.height ) < PRODUCT_IMAGE_MIN_SOURCE_PX || !isSquareEnough( size ) ) {
+    return 'needs-crop';
+  }
+
+  return 'original';
+};
+
+export const isLowResolutionImage = ( image: ImageReadinessInput ): boolean => {
+  const size = image.sourceSize;
+  return getImageReadiness( image ) === 'original' && size !== null && Math.min( size.width, size.height ) < LOW_RESOLUTION_PX;
+};
+
+// Even fitted with white margins at 100% zoom, such a photo cannot reach the minimum size.
+export const isTooSmallImage = ( image: ImageReadinessInput ): boolean => {
+  const size = image.sourceSize;
+  return getImageReadiness( image ) === 'needs-crop' && size !== null && Math.max( size.width, size.height ) < PRODUCT_IMAGE_MIN_SOURCE_PX;
+};
+
+export const getImagesNeedingCrop = <T extends ImageReadinessInput>( images: readonly T[] ): T[] => {
+  return images.filter( ( image ) => getImageReadiness( image ) === 'needs-crop' );
+};
 
 export interface ProductEditorAttributeAssignment {
   attributeId: number;
@@ -75,8 +127,70 @@ export const getVariantDisplayName = (
     return custom;
   }
 
-  const baseName = productName.trim() || 'Produto sem nome';
+  const baseName = productName.trim() || UNNAMED_PRODUCT_LABEL;
   return variant.optionSummary ? `${ baseName } - ${ variant.optionSummary }` : baseName;
+};
+
+const resolveImageNameSource = (
+  productName: string,
+  variants: readonly Pick<ProductEditorVariant, 'clientKey' | 'nameOverride' | 'optionSummary'>[],
+  variantKey: string | null
+): string => {
+  const variant = variantKey === null ? undefined : variants.find( ( item ) => item.clientKey === variantKey );
+  if ( variant ) {
+    return getVariantDisplayName( productName, variant );
+  }
+
+  return productName.trim() || UNNAMED_PRODUCT_LABEL;
+};
+
+export const buildAutoImageAlt = ( nameSource: string ): string => {
+  return nameSource.slice( 0, PRODUCT_IMAGE_ALT_MAX_LENGTH ).trim();
+};
+
+export const buildAutoImageFileSlug = ( nameSource: string ): string => {
+  return normalizeImageFileSlug( nameSource );
+};
+
+export interface ProductImageNames {
+  fileSlug: string;
+  isFileSlugManual: boolean;
+  alt: string;
+  isAltManual: boolean;
+}
+
+export const buildAutoImageNames = ( nameSource: string ): ProductImageNames => ( {
+  fileSlug: buildAutoImageFileSlug( nameSource ),
+  isFileSlugManual: false,
+  alt: buildAutoImageAlt( nameSource ),
+  isAltManual: false
+} );
+
+// Recomputes only the automatic names; returns the same array when nothing changed.
+export const applyAutoImageNames = (
+  images: ProductEditorImageItem[],
+  productName: string,
+  variants: readonly Pick<ProductEditorVariant, 'clientKey' | 'nameOverride' | 'optionSummary'>[]
+): ProductEditorImageItem[] => {
+  let hasChanges = false;
+
+  const nextImages = images.map( ( image ) => {
+    if ( image.isAltManual && image.isFileSlugManual ) {
+      return image;
+    }
+
+    const nameSource = resolveImageNameSource( productName, variants, image.variantKey );
+    const alt = image.isAltManual ? image.alt : buildAutoImageAlt( nameSource );
+    const fileSlug = image.isFileSlugManual ? image.fileSlug : buildAutoImageFileSlug( nameSource );
+    if ( alt === image.alt && fileSlug === image.fileSlug ) {
+      return image;
+    }
+
+    hasChanges = true;
+    return { ...image, alt, fileSlug };
+  } );
+
+  return hasChanges ? nextImages : images;
 };
 
 export const getVariantGalleryImages = (
@@ -193,10 +307,17 @@ export const mapProductDetailToFormState = ( detail: ProductDetailDto ): Product
     trackStock,
     images: detail.images.map( ( img ) => ( {
       id: `persisted-img-${ img.id }`,
+      persistedId: img.id,
       url: img.url,
       alt: img.alt,
-      backgroundRemoved: img.backgroundRemoved,
-      variantKey: img.variantId !== null ? ( variantKeyByPersistedId.get( img.variantId ) ?? null ) : null
+      isAltManual: img.isAltManual,
+      fileSlug: img.fileSlug,
+      isFileSlugManual: img.isFileSlugManual,
+      storagePrefix: img.storagePrefix,
+      widths: [ ...img.widths ],
+      variantKey: img.variantId !== null ? ( variantKeyByPersistedId.get( img.variantId ) ?? null ) : null,
+      pendingUpload: null,
+      sourceSize: null
     } ) ),
     categories: detail.categories.map( ( cat ) => ( {
       categoryId: cat.categoryId,
@@ -218,9 +339,37 @@ export const mapProductDetailToFormState = ( detail: ProductDetailDto ): Product
   };
 };
 
+const mapImagesToSavePayload = (
+  state: ProductEditorState,
+  stagedById: ReadonlyMap<string, UploadedProductImageDto>
+): ProductImageInput[] => {
+  const variantKeys = new Set( state.hasVariants ? state.variants.map( ( variant ) => variant.clientKey ) : [] );
+
+  return state.images.map( ( image ) => {
+    const staged = stagedById.get( image.id );
+    const storagePrefix = staged?.storagePrefix ?? image.storagePrefix;
+    if ( !storagePrefix ) {
+      throw new Error( `Image ${ image.id } has no uploaded file to save` );
+    }
+
+    return {
+      ...( image.persistedId !== null ? { id: image.persistedId } : {} ),
+      ...( image.variantKey !== null && variantKeys.has( image.variantKey ) ? { variantClientKey: image.variantKey } : {} ),
+      storagePrefix,
+      ...( staged?.originalKey ? { originalKey: staged.originalKey } : {} ),
+      fileSlug: image.fileSlug,
+      isFileSlugManual: image.isFileSlugManual,
+      alt: image.alt,
+      isAltManual: image.isAltManual,
+      widths: staged?.widths ?? image.widths
+    };
+  } );
+};
+
 export const mapFormStateToSavePayload = (
   state: ProductEditorState,
-  targetStatus: ProductStatus
+  targetStatus: ProductStatus,
+  stagedById: ReadonlyMap<string, UploadedProductImageDto> = new Map()
 ): SaveProductRequest => {
   const categories: ProductCategoryAssignmentDto[] = state.categories.map( ( cat ) => ( {
     categoryId: cat.categoryId,
@@ -240,6 +389,7 @@ export const mapFormStateToSavePayload = (
   const variants: ProductVariantInput[] = state.hasVariants
     ? state.variants.map( ( variant ) => ( {
       ...( variant.persistedId !== undefined ? { id: variant.persistedId } : {} ),
+      clientKey: variant.clientKey,
       name: variant.nameOverride?.trim() || null,
       priceCents: variant.priceCents ?? 0,
       compareAtPriceCents: variant.compareAtPriceCents && variant.priceCents && variant.compareAtPriceCents > variant.priceCents
@@ -275,8 +425,38 @@ export const mapFormStateToSavePayload = (
     categories,
     tagIds: [ ...state.tagIds ],
     attributeValues,
-    variants
+    variants,
+    images: mapImagesToSavePayload( state, stagedById )
   };
+};
+
+// Photos of a variation that no longer applies (variations turned off) are deleted on save, not moved elsewhere.
+export const getInactiveVariationImages = ( form: Pick<ProductEditorState, 'images' | 'variants' | 'hasVariants'> ): ProductEditorImageItem[] => {
+  const activeKeys = new Set( form.hasVariants ? form.variants.map( ( variant ) => variant.clientKey ) : [] );
+  return form.images.filter( ( image ) => image.variantKey !== null && !activeKeys.has( image.variantKey ) );
+};
+
+// The photos that will actually be saved: cropped or publishable ones that still belong somewhere.
+export const getSavableImages = ( form: Pick<ProductEditorState, 'images' | 'variants' | 'hasVariants'> ): ProductEditorImageItem[] => {
+  const inactiveImages = new Set( getInactiveVariationImages( form ) );
+  return form.images.filter( ( image ) => !inactiveImages.has( image ) && getImageReadiness( image ) !== 'needs-crop' );
+};
+
+const findImageLimitError = ( form: ProductEditorState ): { key: string; message: string; sectionId: string } | null => {
+  const savableImages = getSavableImages( form );
+  const variants = form.hasVariants ? form.variants : [];
+
+  const sharedCount = savableImages.filter( ( image ) => image.variantKey === null ).length;
+  if ( sharedCount > PRODUCT_IMAGE_MAX_SHARED_COUNT ) {
+    return { key: 'images', message: `A galeria geral aceita no máximo ${ PRODUCT_IMAGE_MAX_SHARED_COUNT } fotos (há ${ sharedCount }).`, sectionId: 'section-gallery' };
+  }
+
+  const crowdedVariant = variants.find( ( variant ) => savableImages.filter( ( image ) => image.variantKey === variant.clientKey ).length > PRODUCT_IMAGE_MAX_PER_VARIANT_COUNT );
+  if ( crowdedVariant ) {
+    return { key: 'variants', message: `A variação ${ crowdedVariant.optionSummary } aceita no máximo ${ PRODUCT_IMAGE_MAX_PER_VARIANT_COUNT } fotos.`, sectionId: 'section-variants' };
+  }
+
+  return null;
 };
 
 export interface ProductValidationParams {
@@ -353,8 +533,24 @@ export function validateProductForm( {
     }
   }
 
+  const imageLimitError = findImageLimitError( form );
+  if ( imageLimitError ) {
+    recordError( imageLimitError.key, imageLimitError.message, imageLimitError.sectionId );
+  }
+
   if ( targetStatus !== 'active' ) {
     return { errors, firstInvalidSectionId };
+  }
+
+  const savableSharedImages = getSavableImages( form ).filter( ( image ) => image.variantKey === null );
+  if ( savableSharedImages.length === 0 ) {
+    const hasSharedImages = form.images.some( ( image ) => image.variantKey === null );
+    const message = hasSharedImages
+      ? 'Recorte ao menos uma foto na galeria geral para publicar o produto.'
+      : ( form.hasVariants
+        ? 'Adicione ao menos uma foto geral do produto para publicar.'
+        : 'Adicione ao menos uma foto para publicar o produto.' );
+    recordError( 'images', message, 'section-gallery' );
   }
 
   const primaryCat = form.categories.find( ( cat ) => cat.isPrimary );

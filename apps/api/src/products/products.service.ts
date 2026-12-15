@@ -1,12 +1,21 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, StreamableFile } from '@nestjs/common';
 import { and } from '@prisma/orm-postgres/orm-client';
 import { calculateNextPriceCents, calculateNextPromotionPricing, calculateNextStock, formatSimpleProductSku, formatVariantProductSku, normalizeBasicSearchText, PRODUCT_MAX_PRICE_CENTS, PRODUCT_NAME_MAX_LENGTH, type BulkDeleteProductsRequest, type BulkProductsMutationResultDto, type BulkUpdateProductCategoryRequest, type BulkUpdateProductPriceRequest, type BulkUpdateProductPromotionRequest, type BulkUpdateProductStatusRequest, type BulkUpdateProductStockRequest, type CreateProductRequest, type ProductAvailabilityResponseDto, type ProductBulkSelection, type ProductCategoryAssignmentDto, type ProductDetailDto, type ProductListItemDto, type ProductListResponseDto, type ProductListStatusCountsDto, type ProductStatus, type QuickUpdateProductRequest, type SaveProductRequest, type UpdateProductRequest } from '@sagrada-familia/contracts';
-import { isUniqueViolation } from '../prisma/pg-errors.js';
+import { getUniqueViolationConstraint, isUniqueViolation } from '../prisma/pg-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { buildUniqueProductSlug, computeEffectiveProductStock, computeKpiStats, filterProductRecords, resolveLowestVariantPricing, sortProductRecords, toProductDetailDto, toProductListItemDto, type LoadedProductListRecord, type LoadedVariantAttributeRow } from './products.helpers.js';
+import { ProductImagesService, type ProductVariantReferences } from './product-images.service.js';
 import type { CheckAvailabilityQueryInput, ProductListQueryInput } from './products.schemas.js';
 
 type PrismaOrm = PrismaService[ 'db' ][ 'orm' ];
+
+const PRODUCT_IMAGE_CONSTRAINT_PREFIX = 'ProductImage_';
+const PHOTO_REQUIRED_MESSAGE = 'Adicione ao menos uma foto geral do produto para publicar.';
+
+const NO_VARIANT_REFERENCES: ProductVariantReferences = {
+  variantIdByClientKey: new Map(),
+  validVariantIds: new Set()
+};
 
 interface NormalizedAttributeValueRecord {
   attributeId: number;
@@ -18,6 +27,7 @@ interface NormalizedAttributeValueRecord {
 
 interface NormalizedVariantRecord {
   id?: number;
+  clientKey?: string;
   name: string | null;
   priceCents: number;
   compareAtPriceCents: number | null;
@@ -72,6 +82,17 @@ function buildUniqueSlug( baseSlug: string, usedSlugs: ReadonlySet<string> ): st
   return candidate;
 }
 
+function mapProductSaveError( error: unknown ): unknown {
+  if ( !isUniqueViolation( error ) ) {
+    return error;
+  }
+
+  const isImageConflict = getUniqueViolationConstraint( error )?.startsWith( PRODUCT_IMAGE_CONSTRAINT_PREFIX ) ?? false;
+  return new ConflictException( isImageConflict
+    ? 'One or more image files are already used by another image'
+    : 'A product with this slug already exists' );
+}
+
 function extractTrailingVariantSeq( sku: string ): number {
   const match = sku.trim().match( /-(\d{1,6})$/ );
   return match ? Number( match[ 1 ] ) : 0;
@@ -79,7 +100,10 @@ function extractTrailingVariantSeq( sku: string ): number {
 
 @Injectable()
 export class ProductsService {
-  constructor( private readonly prisma: PrismaService ) { }
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly productImages: ProductImagesService
+  ) { }
 
   async findAll( query: ProductListQueryInput ): Promise<ProductListResponseDto> {
     const [ records, selectedSubParentIds ] = await Promise.all( [
@@ -113,7 +137,7 @@ export class ProductsService {
     const startIndex = ( page - 1 ) * query.pageSize;
     const pageRecords = sorted.slice( startIndex, startIndex + query.pageSize );
     const hydratedPage = await this.hydrateProductPreviews( this.prisma.db.orm, pageRecords );
-    const items = hydratedPage.map( toProductListItemDto );
+    const items = hydratedPage.map( ( record ) => toProductListItemDto( record, this.productImages.resolveVariants ) );
 
     return {
       items,
@@ -152,8 +176,10 @@ export class ProductsService {
   }
 
   async createProduct( input: CreateProductRequest ): Promise<ProductDetailDto> {
+    const imageChanges = input.images === undefined ? null : await this.productImages.prepareChanges( null, input.images );
+
     try {
-      return await this.prisma.db.transaction( async ( tx ) => {
+      return await this.commitWithImageCleanup( imageChanges, () => this.prisma.db.transaction( async ( tx ) => {
         const ctx = await this.validateAndNormalizeSaveContext( tx.orm, input );
 
         const created = await tx.orm.public.Product.create( {
@@ -178,21 +204,28 @@ export class ProductsService {
             .update( { sku: formatSimpleProductSku( created.id ) } );
         }
 
-        await this.syncProductRelations( tx.orm, created.id, ctx, 0 );
+        const variantReferences = await this.syncProductRelations( tx.orm, created.id, ctx, 0, imageChanges !== null );
+
+        if ( imageChanges ) {
+          await this.productImages.syncProductImages( tx.orm, created.id, imageChanges, variantReferences );
+        }
+        await this.assertPhotosToPublish( tx.orm, [ created.id ], ctx.status );
 
         return this.loadProductDetailOrThrow( tx.orm, created.id );
-      } );
+      } ) );
     } catch ( error ) {
-      if ( isUniqueViolation( error ) ) {
-        throw new ConflictException( 'A product with this slug already exists' );
-      }
-      throw error;
+      throw mapProductSaveError( error );
     }
   }
 
   async updateProduct( id: number, input: UpdateProductRequest ): Promise<ProductDetailDto> {
+    const imageChanges = input.images === undefined ? null : await this.productImages.prepareChanges( id, input.images );
+
+    // Files of removed variations, only known inside the transaction when the request does not list images.
+    let removedVariationImageKeys: string[] = [];
+
     try {
-      return await this.prisma.db.transaction( async ( tx ) => {
+      const detail = await this.commitWithImageCleanup( imageChanges, () => this.prisma.db.transaction( async ( tx ) => {
         const existing = await tx.orm.public.Product
           .where( { id } )
           .forUpdate()
@@ -221,15 +254,21 @@ export class ProductsService {
           updatedAt: new Date()
         } );
 
-        await this.syncProductRelations( tx.orm, id, ctx, existing.lastVariantSeq );
+        const variantReferences = await this.syncProductRelations( tx.orm, id, ctx, existing.lastVariantSeq, imageChanges !== null );
+        removedVariationImageKeys = variantReferences.removedImageKeys;
+
+        if ( imageChanges ) {
+          await this.productImages.syncProductImages( tx.orm, id, imageChanges, variantReferences );
+        }
+        await this.assertPhotosToPublish( tx.orm, [ id ], ctx.status );
 
         return this.loadProductDetailOrThrow( tx.orm, id );
-      } );
+      } ) );
+
+      await this.productImages.deleteAssets( removedVariationImageKeys );
+      return detail;
     } catch ( error ) {
-      if ( isUniqueViolation( error ) ) {
-        throw new ConflictException( 'A product with this slug already exists' );
-      }
-      throw error;
+      throw mapProductSaveError( error );
     }
   }
 
@@ -245,6 +284,7 @@ export class ProductsService {
       }
 
       await this.validateCategoryTarget( tx.orm, input.categoryId, input.subCategoryId );
+      await this.assertPhotosToPublish( tx.orm, [ id ], input.status );
 
       if ( !existing.hasVariants ) {
         if ( input.priceCents === undefined ) {
@@ -278,28 +318,33 @@ export class ProductsService {
   }
 
   async updateStatus( id: number, status: ProductStatus ): Promise<ProductListItemDto> {
-    const existing = await this.prisma.db.orm.public.Product
-      .where( { id } )
-      .select( 'id' )
-      .first();
+    return this.prisma.db.transaction( async ( tx ) => {
+      const existing = await tx.orm.public.Product
+        .where( { id } )
+        .select( 'id' )
+        .forUpdate()
+        .first();
 
-    if ( !existing ) {
-      throw new NotFoundException( 'Product not found' );
-    }
+      if ( !existing ) {
+        throw new NotFoundException( 'Product not found' );
+      }
 
-    await this.prisma.db.orm.public.Product
-      .where( { id } )
-      .update( { status, updatedAt: new Date() } );
+      await this.assertPhotosToPublish( tx.orm, [ id ], status );
+      await tx.orm.public.Product
+        .where( { id } )
+        .update( { status, updatedAt: new Date() } );
 
-    return this.getProductListItemOrThrow( this.prisma.db.orm, id );
+      return this.getProductListItemOrThrow( tx.orm, id );
+    } );
   }
 
   async duplicateProduct( id: number ): Promise<ProductListItemDto> {
-    return this.prisma.db.transaction( async ( tx ) => {
+    const duplicatedImages = await this.productImages.cloneAssetsForDuplicate( id );
+
+    return this.commitWithImageCleanup( { createdKeys: duplicatedImages.createdKeys, obsoleteKeys: [] }, () => this.prisma.db.transaction( async ( tx ) => {
       const source = await tx.orm.public.Product
         .where( { id } )
         .include( 'variants', ( v ) => v.orderBy( ( item ) => item.id.asc() ) )
-        .include( 'images', ( img ) => img.orderBy( [ ( item ) => item.position.asc(), ( item ) => item.id.asc() ] ) )
         .include( 'categories' )
         .include( 'subCategories' )
         .include( 'tags' )
@@ -376,16 +421,7 @@ export class ProductsService {
         } );
       }
 
-      for ( const image of source.images ) {
-        await tx.orm.public.ProductImage.create( {
-          productId: createdProduct.id,
-          variantId: image.variantId !== null ? ( variantIdMap.get( image.variantId ) ?? null ) : null,
-          url: image.url,
-          alt: image.alt,
-          backgroundRemoved: image.backgroundRemoved,
-          position: image.position
-        } );
-      }
+      await this.productImages.insertDuplicatedImages( tx.orm, createdProduct.id, duplicatedImages, variantIdMap );
 
       for ( const cat of source.categories ) {
         await tx.orm.public.ProductCategory.create( {
@@ -422,7 +458,7 @@ export class ProductsService {
       }
 
       return this.getProductListItemOrThrow( tx.orm, createdProduct.id );
-    } );
+    } ) );
   }
 
   async deleteProduct( id: number ): Promise<void> {
@@ -435,7 +471,17 @@ export class ProductsService {
       throw new NotFoundException( 'Product not found' );
     }
 
-    await this.prisma.db.orm.public.Product.where( { id } ).delete();
+    const assetKeys = await this.prisma.db.transaction( async ( tx ) => {
+      const keys = await this.productImages.collectAssetKeys( tx.orm, [ id ] );
+      await tx.orm.public.Product.where( { id } ).delete();
+      return keys;
+    } );
+
+    await this.productImages.deleteAssets( assetKeys );
+  }
+
+  getOriginalImageStream( imageId: number ): Promise<StreamableFile> {
+    return this.productImages.getOriginalStream( imageId );
   }
 
   async bulkUpdateStatus( input: BulkUpdateProductStatusRequest ): Promise<BulkProductsMutationResultDto> {
@@ -445,11 +491,23 @@ export class ProductsService {
         return { affectedCount: 0 };
       }
 
-      await tx.orm.public.Product
+      const lockedProducts = await tx.orm.public.Product
         .where( ( p ) => p.id.in( targetIds ) )
+        .orderBy( ( p ) => p.id.asc() )
+        .select( 'id' )
+        .forUpdate()
+        .all();
+      const lockedIds = lockedProducts.map( ( row ) => row.id );
+      if ( lockedIds.length === 0 ) {
+        return { affectedCount: 0 };
+      }
+
+      await this.assertPhotosToPublish( tx.orm, lockedIds, input.status );
+      await tx.orm.public.Product
+        .where( ( p ) => p.id.in( lockedIds ) )
         .updateAll( { status: input.status, updatedAt: new Date() } );
 
-      return { affectedCount: targetIds.length };
+      return { affectedCount: lockedIds.length };
     } );
   }
 
@@ -620,18 +678,66 @@ export class ProductsService {
   }
 
   async bulkDelete( input: BulkDeleteProductsRequest ): Promise<BulkProductsMutationResultDto> {
-    return this.prisma.db.transaction( async ( tx ) => {
+    const { affectedCount, assetKeys } = await this.prisma.db.transaction( async ( tx ) => {
       const targetIds = await this.resolveTargetProductIds( tx.orm, input.selection );
       if ( targetIds.length === 0 ) {
-        return { affectedCount: 0 };
+        return { affectedCount: 0, assetKeys: [] };
       }
+
+      const keys = await this.productImages.collectAssetKeys( tx.orm, targetIds );
 
       await tx.orm.public.Product
         .where( ( p ) => p.id.in( targetIds ) )
         .deleteAll();
 
-      return { affectedCount: targetIds.length };
+      return { affectedCount: targetIds.length, assetKeys: keys };
     } );
+
+    await this.productImages.deleteAssets( assetKeys );
+
+    return { affectedCount };
+  }
+
+  // Every path that can publish goes through here: editor, quick edit, status change and bulk action.
+  private async assertPhotosToPublish( orm: PrismaOrm, productIds: number[], status: ProductStatus ): Promise<void> {
+    if ( status !== 'active' ) {
+      return;
+    }
+
+    const images = await orm.public.ProductImage
+      .where( ( img ) => img.productId.in( productIds ) )
+      .select( 'productId', 'variantId' )
+      .all();
+    const productIdsWithSharedPhotos = new Set(
+      images
+        .filter( ( image ) => image.variantId === null )
+        .map( ( image ) => image.productId )
+    );
+    const missingCount = productIds.filter( ( productId ) => !productIdsWithSharedPhotos.has( productId ) ).length;
+    if ( missingCount === 0 ) {
+      return;
+    }
+
+    throw new BadRequestException( productIds.length === 1
+      ? PHOTO_REQUIRED_MESSAGE
+      : `Há ${ missingCount } produto(s) sem foto geral na seleção. Adicione ao menos uma foto geral a cada um para publicar.` );
+  }
+
+  private async commitWithImageCleanup<T>(
+    keys: { createdKeys: readonly string[]; obsoleteKeys: readonly string[] } | null,
+    commit: () => Promise<T>
+  ): Promise<T> {
+    let result: T;
+
+    try {
+      result = await commit();
+    } catch ( error ) {
+      await this.productImages.deleteAssets( keys?.createdKeys ?? [] );
+      throw error;
+    }
+
+    await this.productImages.deleteAssets( keys?.obsoleteKeys ?? [] );
+    return result;
   }
 
   private async resolveTargetProductIds( orm: PrismaOrm, selection: ProductBulkSelection ): Promise<number[]> {
@@ -762,7 +868,7 @@ export class ProductsService {
     if ( !record ) {
       throw new NotFoundException( 'Product not found' );
     }
-    return toProductListItemDto( record );
+    return toProductListItemDto( record, this.productImages.resolveVariants );
   }
 
   private async loadProductDetailOrThrow( orm: PrismaOrm, id: number ): Promise<ProductDetailDto> {
@@ -773,7 +879,7 @@ export class ProductsService {
           .orderBy( ( item ) => item.id.asc() )
       ) )
       .include( 'images', ( img ) => (
-        img.select( 'id', 'url', 'alt', 'backgroundRemoved', 'position', 'variantId' )
+        img.select( 'id', 'storagePrefix', 'fileSlug', 'isFileSlugManual', 'alt', 'isAltManual', 'widths', 'position', 'variantId' )
           .orderBy( [ ( item ) => item.position.asc(), ( item ) => item.id.asc() ] )
       ) )
       .include( 'categories', ( pc ) => pc.select( 'categoryId', 'isPrimary' ) )
@@ -816,7 +922,7 @@ export class ProductsService {
         ...variant,
         attributeValues: variantAttrMap.get( variant.id ) ?? []
       } ) )
-    } );
+    }, this.productImages.resolveVariants );
   }
 
   private async validateAndNormalizeSaveContext(
@@ -1011,6 +1117,7 @@ export class ProductsService {
 
         variants.push( {
           id: variant.id,
+          clientKey: variant.clientKey,
           name: variant.name,
           priceCents: variant.priceCents,
           compareAtPriceCents: normalizedCompareAt,
@@ -1054,8 +1161,9 @@ export class ProductsService {
     orm: PrismaOrm,
     productId: number,
     ctx: NormalizedProductSaveContext,
-    currentLastVariantSeq: number
-  ): Promise<void> {
+    currentLastVariantSeq: number,
+    hasImageList: boolean
+  ): Promise<ProductVariantReferences & { removedImageKeys: string[] }> {
     await Promise.all( [
       orm.public.ProductCategory.where( { productId } ).deleteAll(),
       orm.public.ProductSubCategory.where( { productId } ).deleteAll(),
@@ -1101,14 +1209,12 @@ export class ProductsService {
       .all();
 
     if ( !ctx.hasVariants ) {
+      let removedImageKeys: string[] = [];
       if ( existingVariants.length > 0 ) {
-        // Keep pictures as product-level images instead of cascading their deletion with the variants.
-        await orm.public.ProductImage
-          .where( ( img ) => img.variantId.in( existingVariants.map( ( row ) => row.id ) ) )
-          .update( { variantId: null } );
+        removedImageKeys = await this.releaseVariantImages( orm, existingVariants.map( ( row ) => row.id ), hasImageList );
         await orm.public.ProductVariant.where( { productId } ).deleteAll();
       }
-      return;
+      return { ...NO_VARIANT_REFERENCES, removedImageKeys };
     }
 
     const existingById = new Map( existingVariants.map( ( row ) => [ row.id, row ] ) );
@@ -1122,11 +1228,9 @@ export class ProductsService {
       .map( ( row ) => row.id )
       .filter( ( id ) => !incomingSurvivingIds.has( id ) );
 
+    let removedImageKeys: string[] = [];
     if ( removedVariantIds.length > 0 ) {
-      // Keep pictures as product-level images instead of cascading their deletion with the variants.
-      await orm.public.ProductImage
-        .where( ( img ) => img.variantId.in( removedVariantIds ) )
-        .update( { variantId: null } );
+      removedImageKeys = await this.releaseVariantImages( orm, removedVariantIds, hasImageList );
       await orm.public.ProductVariant
         .where( ( pv ) => pv.id.in( removedVariantIds ) )
         .deleteAll();
@@ -1141,8 +1245,13 @@ export class ProductsService {
     );
 
     const finalVariantAssignments: { variantId: number; attributeId: number; optionValue: string }[] = [];
+    const variantIdByClientKey = new Map<string, number>();
 
     for ( const variant of survivingUpdates ) {
+      if ( variant.clientKey !== undefined ) {
+        variantIdByClientKey.set( variant.clientKey, variant.id );
+      }
+
       await orm.public.ProductVariant.where( { id: variant.id } ).update( {
         name: variant.name,
         priceCents: variant.priceCents,
@@ -1174,6 +1283,9 @@ export class ProductsService {
         stock: variant.stock,
         isActive: variant.isActive
       } );
+      if ( variant.clientKey !== undefined ) {
+        variantIdByClientKey.set( variant.clientKey, createdVariant.id );
+      }
       finalVariantAssignments.push( {
         variantId: createdVariant.id,
         attributeId: variant.attributeId,
@@ -1203,6 +1315,21 @@ export class ProductsService {
         } );
       }
     }
+
+    return { variantIdByClientKey, validVariantIds: new Set( allFinalVariantIds ), removedImageKeys };
+  }
+
+  // A removed variation takes its photos with it. When the request lists images, syncProductImages deletes the
+  // unlisted ones, so rows are only detached here; otherwise the cascade removes them with the variation.
+  private async releaseVariantImages( orm: PrismaOrm, variantIds: number[], hasImageList: boolean ): Promise<string[]> {
+    if ( hasImageList ) {
+      await orm.public.ProductImage
+        .where( ( img ) => img.variantId.in( variantIds ) )
+        .updateAll( { variantId: null } );
+      return [];
+    }
+
+    return this.productImages.collectVariantAssetKeys( orm, variantIds );
   }
 
   private async resolveSubCategoryParentIds( orm: PrismaOrm, subCategoryIds?: number[] ): Promise<Set<number>> {
@@ -1290,7 +1417,7 @@ export class ProductsService {
     const [ images, variantAttrs ] = await Promise.all( [
       orm.public.ProductImage
         .where( ( img ) => img.productId.in( productIds ) )
-        .select( 'productId', 'url', 'variantId' )
+        .select( 'productId', 'storagePrefix', 'widths', 'variantId' )
         .orderBy( [ ( item ) => item.position.asc(), ( item ) => item.id.asc() ] )
         .all(),
       variantIds.length > 0
@@ -1303,10 +1430,10 @@ export class ProductsService {
         : Promise.resolve( [] )
     ] );
 
-    const imageMap = new Map<number, { url: string; variantId: number | null }[]>();
+    const imageMap = new Map<number, LoadedProductListRecord[ 'images' ]>();
     for ( const img of images ) {
       const list = imageMap.get( img.productId ) ?? [];
-      list.push( { url: img.url, variantId: img.variantId } );
+      list.push( { storagePrefix: img.storagePrefix, widths: img.widths, variantId: img.variantId } );
       imageMap.set( img.productId, list );
     }
 

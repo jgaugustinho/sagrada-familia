@@ -478,7 +478,7 @@
                     </Button>
                   </div>
 
-                  <ProductGalleryGrid cover-badge-label="Principal" set-as-cover-label="Definir como principal" empty-title="Arraste fotos exclusivas ou clique para selecionar" empty-description="Ao subir uma foto exclusiva, ela passa a ser a principal desta variação. As fotos gerais continuam aparecendo depois." drop-overlay-label="Solte aqui para definir como foto principal desta variação" helper-text="Arraste para reordenar • A 1ª foto é a principal desta variação • Fotos gerais aparecem em seguida." :images="getExclusiveImages( variant.clientKey )" :product-name="getVariantDisplayName( productName, variant )" :target-variant-key="variant.clientKey" :prepend-new-uploads="true" :compact="true" :grid-aria-label="`Fotos exclusivas da variação ${ variant.optionSummary }`" :ref="( el ) => setVariantGalleryRef( variant.clientKey, el )" @update:images="updateVariantExclusiveImages( variant.clientKey, $event )" />
+                  <ProductGalleryGrid cover-badge-label="Principal" set-as-cover-label="Definir como principal" empty-title="Arraste fotos exclusivas ou clique para selecionar" empty-description="Ao subir uma foto exclusiva, ela passa a ser a principal desta variação. As fotos gerais continuam aparecendo depois." drop-overlay-label="Solte aqui para definir como foto principal desta variação" helper-text="Clique em uma foto para ajustar • Arraste para reordenar • A 1ª foto é a principal desta variação • Fotos gerais aparecem em seguida." :images="getExclusiveImages( variant.clientKey )" :product-name="getVariantDisplayName( productName, variant )" :max-images="PRODUCT_IMAGE_MAX_PER_VARIANT_COUNT" :target-variant-key="variant.clientKey" :prepend-new-uploads="true" :compact="true" :grid-aria-label="`Fotos exclusivas da variação ${ variant.optionSummary }`" :ref="( el ) => setVariantGalleryRef( variant.clientKey, el )" @update:images="updateVariantExclusiveImages( variant.clientKey, $event )" @update:reading="setVariantReading( variant.clientKey, $event )" />
                 </div>
               </div>
             </li>
@@ -500,10 +500,10 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onBeforeUnmount, ref } from 'vue';
+  import { computed, onBeforeUnmount, ref, watch } from 'vue';
   import { Check, ChevronDown, CircleDollarSign, Copy, ExternalLink, Image as ImageIcon, ImagePlus, Layers, Plus, RotateCcw, Tag, Trash2, X } from '@lucide/vue';
   import { RouterLink } from 'vue-router';
-  import { normalizeBasicSearchText, type AttributeDto } from '@sagrada-familia/contracts';
+  import { normalizeBasicSearchText, PRODUCT_IMAGE_MAX_PER_VARIANT_COUNT, type AttributeDto } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
   import { Card, CardContent, CardHeader, CardTitle } from '@sagrada-familia/ui/card';
@@ -514,7 +514,7 @@
   import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
   import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
   import { Switch } from '@/components/ui/switch';
-  import { findExactCatalogItem, getVariantDisplayName, getVariantGalleryImages, type ProductEditorImageItem, type ProductEditorVariant, type ProductEditorVariantAttribute } from '@/lib/product-editor';
+  import { findExactCatalogItem, getVariantDisplayName, getVariantGalleryImages, UNNAMED_PRODUCT_LABEL, type ProductEditorImageItem, type ProductEditorVariant, type ProductEditorVariantAttribute } from '@/lib/product-editor';
   import { formatCurrencyCents, getDiscountPercentageCents, getPixPriceCents, getStockStatusMeta } from '@/lib/products';
 
   const props = defineProps<{
@@ -544,6 +544,7 @@
     'update:variantAttribute': [ value: ProductEditorVariantAttribute | null ];
     'update:variants': [ value: ProductEditorVariant[] ];
     'update:images': [ value: ProductEditorImageItem[] ];
+    'update:reading': [ reading: boolean ];
     moveAttributeFromFilter: [ attributeId: number ];
     syncMatrix: [];
     applyPriceAll: [ priceCents: number ];
@@ -554,9 +555,29 @@
   const copiedSimpleSku = ref<boolean>( false );
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
+  const readingVariantKeys = ref<Set<string>>( new Set() );
+  const isReadingVariantPhotos = computed<boolean>( () => readingVariantKeys.value.size > 0 );
+
+  watch( isReadingVariantPhotos, ( reading ) => {
+    emit( 'update:reading', reading );
+  } );
+
+  const setVariantReading = ( clientKey: string, reading: boolean ) => {
+    const next = new Set( readingVariantKeys.value );
+    if ( reading ) {
+      next.add( clientKey );
+    } else {
+      next.delete( clientKey );
+    }
+    readingVariantKeys.value = next;
+  };
+
   onBeforeUnmount( () => {
     if ( copyTimer !== null ) {
       clearTimeout( copyTimer );
+    }
+    if ( isReadingVariantPhotos.value ) {
+      emit( 'update:reading', false );
     }
   } );
 
@@ -813,7 +834,7 @@
   };
 
   const getInheritedName = ( variant: ProductEditorVariant ): string => {
-    const base = props.productName.trim() || 'Produto sem nome';
+    const base = props.productName.trim() || UNNAMED_PRODUCT_LABEL;
     return variant.optionSummary ? `${ base } - ${ variant.optionSummary }` : base;
   };
 

@@ -24,7 +24,7 @@
     </CardHeader>
 
     <CardContent class="p-6">
-      <ProductGalleryGrid empty-title="Arraste as fotos gerais do produto aqui ou clique para selecionar" empty-description="Upload múltiplo com recorte quadrado 1:1 imediato e opção de fundo branco. A 1ª foto será a capa do produto." helper-text="Arraste os cards para reordenar • A 1ª foto será a capa • Recorte 1:1 disponível em cada imagem." :images="sharedImages" :product-name="productName" :target-variant-key="null" :error="error" ref="galleryGridRef" @update:images="handleSharedImagesUpdate" />
+      <ProductGalleryGrid empty-title="Arraste as fotos gerais do produto aqui ou clique para selecionar" :images="sharedImages" :product-name="productName" :max-images="PRODUCT_IMAGE_MAX_SHARED_COUNT" :target-variant-key="null" :error="error" ref="galleryGridRef" @update:images="handleSharedImagesUpdate" @update:reading="emit( 'update:reading', $event )" />
     </CardContent>
   </Card>
 </template>
@@ -32,6 +32,7 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue';
   import { ImagePlus, Images } from '@lucide/vue';
+  import { PRODUCT_IMAGE_MAX_SHARED_COUNT } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
   import { Card, CardContent, CardHeader, CardTitle } from '@sagrada-familia/ui/card';
@@ -46,6 +47,7 @@
 
   const emit = defineEmits<{
     'update:images': [ images: ProductEditorImageItem[] ];
+    'update:reading': [ reading: boolean ];
   }>();
 
   const galleryGridRef = ref<InstanceType<typeof ProductGalleryGrid> | null>( null );

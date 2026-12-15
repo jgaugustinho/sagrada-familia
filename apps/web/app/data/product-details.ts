@@ -1,3 +1,4 @@
+import type { ProductImageVariantDto } from '@sagrada-familia/contracts';
 import { catalogCategories, DUMMY_HOVER_IMAGE, DUMMY_PRIMARY_IMAGE, getCategoryImageUrls } from '@/data/categories';
 import { catalogProducts, devotionScenarios, formatCurrency, type CatalogProduct, type Product } from '@/data/products';
 
@@ -6,6 +7,7 @@ export interface ProductMediaItem {
   url: string;
   alt: string;
   caption?: string;
+  variants?: ProductImageVariantDto[];
 }
 
 export interface ProductVariationOption {

@@ -3,17 +3,22 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "prebuild": "npm run build -w @sagrada-familia/contracts",
     "build": "nuxt build",
+    "predev": "npm run build -w @sagrada-familia/contracts",
     "dev": "nuxt dev",
+    "pregenerate": "npm run build -w @sagrada-familia/contracts",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
+    "pretypecheck": "npm run build -w @sagrada-familia/contracts",
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
     "@lucide/vue": "^1.71.0",
     "@nuxtjs/tailwindcss": "^6.14.0",
     "@sagrada-familia/assets": "*",
+    "@sagrada-familia/contracts": "*",
     "@sagrada-familia/ui": "*",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

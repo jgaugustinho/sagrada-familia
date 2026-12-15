@@ -1,12 +1,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type ComputedRef } from 'vue';
 import { isNavigationFailure, NavigationFailureType, onBeforeRouteLeave, onBeforeRouteUpdate, useRouter, type RouteLocationRaw } from 'vue-router';
 import { toast } from 'vue-sonner';
-import { formatSimpleProductSku, formatVariantProductSku, PRODUCT_SLUG_MAX_LENGTH, slugifyText, type AttributeDto, type CategoryDto, type ProductDetailDto, type ProductStatus, type TagDto } from '@sagrada-familia/contracts';
+import { formatSimpleProductSku, formatVariantProductSku, normalizeImageFileSlug, PRODUCT_SLUG_MAX_LENGTH, slugifyText, type AttributeDto, type CategoryDto, type ProductDetailDto, type ProductStatus, type TagDto } from '@sagrada-familia/contracts';
+import { useConfirmDialog, type ConfirmDialogItem } from '@/composables/useConfirmDialog';
 import { useProductAvailability } from '@/composables/useProductAvailability';
 import { extractApiErrorInfo } from '@/lib/api';
 import { fetchAttributesApi } from '@/lib/attributes-api';
 import { fetchCategoriesApi } from '@/lib/categories-api';
-import { computeEffectiveProductStock, getEffectivePriceRangeCents, mapFormStateToSavePayload, mapProductDetailToFormState, validateProductForm, type ProductEditorState, type ProductEditorVariant } from '@/lib/product-editor';
+import { applyAutoImageNames, computeEffectiveProductStock, getEffectivePriceRangeCents, getImagesNeedingCrop, getInactiveVariationImages, getSavableImages, getVariantDisplayName, mapFormStateToSavePayload, mapProductDetailToFormState, validateProductForm, type ProductEditorState, type ProductEditorVariant } from '@/lib/product-editor';
+import { cleanupStagedImages, ImageUploadError, isDefinitiveApiError, stagePendingImages, type StagedImages } from '@/lib/product-image-staging';
 import { createProductApi, duplicateProductApi, fetchProductByIdApi, updateProductApi } from '@/lib/products-api';
 import { fetchTagsApi } from '@/lib/tags-api';
 
@@ -61,7 +63,7 @@ const buildEmptyState = (): ProductEditorState => ( {
   variants: []
 } );
 
-// Images and read-only server-assigned SKUs are excluded from dirty-tracking.
+// Read-only server-assigned SKUs and image preview URLs are excluded from dirty-tracking.
 const serializeFormSnapshot = ( state: ProductEditorState ): string => {
   return JSON.stringify( {
     name: state.name,
@@ -80,7 +82,18 @@ const serializeFormSnapshot = ( state: ProductEditorState ): string => {
     filterAttributes: state.filterAttributes,
     hasVariants: state.hasVariants,
     variantAttribute: state.variantAttribute,
-    variants: state.variants.map( ( { sku: _sku, ...rest } ) => rest )
+    variants: state.variants.map( ( { sku: _sku, ...rest } ) => rest ),
+    images: state.images.map( ( image ) => ( {
+      id: image.id,
+      persistedId: image.persistedId,
+      alt: image.alt,
+      isAltManual: image.isAltManual,
+      fileSlug: image.fileSlug,
+      isFileSlugManual: image.isFileSlugManual,
+      storagePrefix: image.storagePrefix,
+      variantKey: image.variantKey,
+      hasPendingUpload: image.pendingUpload !== null
+    } ) )
   } );
 };
 
@@ -105,6 +118,12 @@ export const useProductEditor = (
   const savedSnapshot = ref<string>( serializeFormSnapshot( form ) );
   const validationErrors = ref<Record<string, string>>( {} );
   const isSuppressingSync = ref<boolean>( false );
+  const imageUploadProgress = ref<{ done: number; total: number } | null>( null );
+  const activePhotoReaders = ref<Set<string>>( new Set() );
+  const isReadingPhotos = computed<boolean>( () => activePhotoReaders.value.size > 0 );
+  // Set when a save got no response: saving again could duplicate photos if the first one was committed.
+  const hasUnconfirmedSave = ref<boolean>( false );
+  const { dialog: confirmDialog, confirm, accept: acceptConfirmDialog, cancel: cancelConfirmDialog } = useConfirmDialog();
 
   // Unsaved changes leave & duplicate guard state
   const leaveDialogOpen = ref<boolean>( false );
@@ -133,12 +152,23 @@ export const useProductEditor = (
     isSuppressingSync
   } );
 
+  const setPhotoReading = ( source: string, reading: boolean ) => {
+    const next = new Set( activePhotoReaders.value );
+    if ( reading ) {
+      next.add( source );
+    } else {
+      next.delete( source );
+    }
+    activePhotoReaders.value = next;
+  };
+
   const assignFormState = async ( nextState: ProductEditorState ) => {
     const seq = ++assignSeq;
     isSuppressingSync.value = true;
     bypassLeaveGuard.value = false;
     resetAvailability();
     Object.assign( form, nextState );
+    hasUnconfirmedSave.value = false;
     savedSnapshot.value = serializeFormSnapshot( form );
     validationErrors.value = {};
     await nextTick();
@@ -261,6 +291,36 @@ export const useProductEditor = (
     }
   } );
 
+  // Keep automatic image file names and alt texts in sync with the product / variation names.
+  watch(
+    () => [
+      form.name,
+      form.variants.map( ( variant ) => `${ variant.clientKey }|${ variant.nameOverride }|${ variant.optionSummary }` ),
+      form.images.map( ( image ) => image.variantKey )
+    ],
+    () => {
+      if ( isSuppressingSync.value ) {
+        return;
+      }
+
+      form.images = applyAutoImageNames( form.images, form.name, form.variants );
+    }
+  );
+
+  const revokeBlobUrls = ( urls: readonly string[] ) => {
+    for ( const url of urls ) {
+      if ( url.startsWith( 'blob:' ) ) {
+        URL.revokeObjectURL( url );
+      }
+    }
+  };
+
+  watch( () => form.images, ( nextImages, previousImages ) => {
+    const keptUrls = new Set( nextImages.map( ( image ) => image.url ) );
+    revokeBlobUrls( previousImages.map( ( image ) => image.url ).filter( ( url ) => !keptUrls.has( url ) ) );
+  } );
+
+  watch( () => form.images, () => clearValidationErrors( 'images', 'variants' ) );
   watch( () => form.shortDescription, () => clearValidationErrors( 'shortDescription' ) );
 
   watch( () => form.categories.some( ( cat ) => cat.isPrimary ), ( hasPrimary ) => {
@@ -330,12 +390,10 @@ export const useProductEditor = (
     form.slug = clampSlug( form.name );
   };
 
-  const syncVariantMatrix = () => {
+  const buildVariantMatrix = (): ProductEditorVariant[] => {
     const assignment = form.variantAttribute;
     if ( !assignment || assignment.selectedValues.length === 0 ) {
-      form.images = form.images.map( ( img ) => ( { ...img, variantKey: null } ) );
-      form.variants = [];
-      return;
+      return [];
     }
 
     const preservedByValue = new Map<string, ProductEditorVariant>();
@@ -383,12 +441,40 @@ export const useProductEditor = (
       };
     } );
 
-    const validClientKeys = new Set( nextVariants.map( ( item ) => item.clientKey ) );
-    form.images = form.images.map( ( img ) => (
-      img.variantKey && !validClientKeys.has( img.variantKey )
-        ? { ...img, variantKey: null }
-        : img
-    ) );
+    return nextVariants;
+  };
+
+  const restoreVariantSelection = () => {
+    const firstVariant = form.variants[ 0 ];
+    form.variantAttribute = firstVariant
+      ? { attributeId: firstVariant.attributeId, selectedValues: form.variants.map( ( variant ) => variant.optionValue ) }
+      : null;
+  };
+
+  // A removed variation takes its photos with it, so that is confirmed before anything changes.
+  const syncVariantMatrix = async ( undoSelection: () => void = restoreVariantSelection ) => {
+    const nextVariants = buildVariantMatrix();
+    const nextKeys = new Set( nextVariants.map( ( variant ) => variant.clientKey ) );
+    const removedVariants = form.variants.filter( ( variant ) => !nextKeys.has( variant.clientKey ) );
+    const removedKeys = new Set( removedVariants.map( ( variant ) => variant.clientKey ) );
+    const belongsToRemovedVariant = ( image: ProductEditorState[ 'images' ][ number ] ) => image.variantKey !== null && removedKeys.has( image.variantKey );
+    const photoCount = form.images.filter( belongsToRemovedVariant ).length;
+
+    if ( photoCount > 0 ) {
+      const firstRemoved = removedVariants[ 0 ]!;
+      const isAccepted = await confirm( {
+        title: removedVariants.length === 1 ? `Remover a variação ${ firstRemoved.optionSummary }?` : `Remover ${ removedVariants.length } variações?`,
+        description: `${ photoCount === 1 ? '1 foto' : `${ photoCount } fotos` } de ${ removedVariants.length === 1 ? getVariantDisplayName( form.name, firstRemoved ) : 'variações removidas' } ${ photoCount === 1 ? 'será excluída' : 'serão excluídas' }. A exclusão só é efetivada quando você salvar o produto.`,
+        confirmLabel: photoCount === 1 ? 'Remover e excluir a foto' : 'Remover e excluir as fotos'
+      } );
+      if ( !isAccepted ) {
+        undoSelection();
+        return;
+      }
+
+      form.images = form.images.filter( ( image ) => !belongsToRemovedVariant( image ) );
+    }
+
     form.variants = nextVariants;
   };
 
@@ -438,6 +524,8 @@ export const useProductEditor = (
 
   const moveAttributeFromFilterToVariant = ( attributeId: number ) => {
     const existingFilter = form.filterAttributes.find( ( item ) => item.attributeId === attributeId );
+    const previousFilterAttributes = form.filterAttributes;
+    const previousVariantAttribute = form.variantAttribute;
     form.filterAttributes = form.filterAttributes.filter( ( item ) => item.attributeId !== attributeId );
 
     form.variantAttribute = {
@@ -445,7 +533,10 @@ export const useProductEditor = (
       selectedValues: existingFilter ? [ ...existingFilter.textValues ] : []
     };
 
-    syncVariantMatrix();
+    void syncVariantMatrix( () => {
+      form.filterAttributes = previousFilterAttributes;
+      form.variantAttribute = previousVariantAttribute;
+    } );
   };
 
   const effectiveStock = computed<number | null>( () => {
@@ -503,21 +594,137 @@ export const useProductEditor = (
     return { firstInvalidSectionId: null, message: info.message };
   };
 
+  // Slug and file-name changes of a published product change public URLs that may already be indexed or shared.
+  const collectSeoImpact = (): ConfirmDialogItem[] => {
+    const saved = loadedProduct.value;
+    if ( !saved || saved.status !== 'active' ) {
+      return [];
+    }
+
+    const nextSlug = form.slug.trim().toLowerCase();
+    const slugChanges = nextSlug && nextSlug !== saved.slug
+      ? [ { label: 'Endereço (slug)', detail: `${ saved.slug } → ${ nextSlug }` } ]
+      : [];
+
+    const renamedImageFiles = form.images.flatMap( ( image ) => {
+      const savedImage = saved.images.find( ( item ) => item.id === image.persistedId );
+      const nextFileSlug = normalizeImageFileSlug( image.fileSlug );
+      return savedImage && nextFileSlug !== savedImage.fileSlug
+        ? [ { label: 'Arquivo de imagem', detail: `${ savedImage.fileSlug } → ${ nextFileSlug }` } ]
+        : [];
+    } );
+
+    return [ ...slugChanges, ...renamedImageFiles ];
+  };
+
+  const confirmPreSaveImpacts = async (): Promise<boolean> => {
+    const inactiveImages = getInactiveVariationImages( form );
+    if ( inactiveImages.length > 0 ) {
+      const isDeletionAccepted = await confirm( {
+        title: 'As fotos das variações serão excluídas',
+        description: `As variações estão desligadas. Ao salvar, ${ inactiveImages.length === 1 ? '1 foto de variação será excluída' : `${ inactiveImages.length } fotos de variações serão excluídas` }. Para mantê-las, cancele e ligue as variações novamente.`,
+        confirmLabel: 'Salvar e excluir'
+      } );
+      if ( !isDeletionAccepted ) {
+        return false;
+      }
+    }
+
+    const discardedCount = getImagesNeedingCrop( form.images.filter( ( image ) => !inactiveImages.includes( image ) ) ).length;
+    if ( discardedCount > 0 ) {
+      const isDiscardAccepted = await confirm( {
+        title: discardedCount === 1 ? '1 foto ainda precisa de recorte' : `${ discardedCount } fotos ainda precisam de recorte`,
+        description: 'Fotos que não são quadradas ou que são pequenas demais só podem ser salvas depois do recorte. Se continuar, elas serão descartadas.',
+        confirmLabel: discardedCount === 1 ? 'Salvar sem ela' : 'Salvar sem elas'
+      } );
+      if ( !isDiscardAccepted ) {
+        return false;
+      }
+    }
+
+    const seoImpactItems = collectSeoImpact();
+    if ( seoImpactItems.length === 0 ) {
+      return true;
+    }
+
+    return confirm( {
+      title: 'Alterar endereços de um produto publicado?',
+      description: `O produto "${ form.name.trim() || 'atual' }" já está publicado. Mudar endereços e nomes de arquivo pode afetar o posicionamento nos buscadores e quebrar links já compartilhados.`,
+      confirmLabel: 'Salvar mesmo assim',
+      items: seoImpactItems
+    } );
+  };
+
+  // A new product has no id to reload yet, so the way out is the product list, where it may already appear.
+  const notifyUnconfirmedSave = () => {
+    toast.error( 'Não foi possível confirmar o salvamento', {
+      description: isEditMode.value
+        ? 'Recarregue o produto para conferir se as alterações foram aplicadas antes de salvar de novo.'
+        : 'Confira na lista de produtos se ele foi criado antes de tentar de novo.',
+      action: isEditMode.value
+        ? { label: 'Recarregar produto', onClick: () => void loadEditorContext() }
+        : { label: 'Ver produtos', onClick: () => void navigateBypassingGuard( () => router.push( { name: 'products' } ) ) }
+    } );
+  };
+
+  // Marks the failed photo in its gallery and returns the section that holds it.
+  const reportFailedUpload = ( error: ImageUploadError ): string => {
+    const failedImage = form.images.find( ( image ) => image.id === error.imageId );
+    form.images = form.images.map( ( image ) => ( image.id === error.imageId ? { ...image, uploadError: error.message } : image ) );
+
+    const variant = form.hasVariants ? form.variants.find( ( item ) => item.clientKey === failedImage?.variantKey ) : undefined;
+    const photoName = failedImage?.alt || failedImage?.fileSlug || 'sem nome';
+    const variantLabel = variant ? ` (variação ${ variant.optionSummary })` : '';
+    toast.error( 'Nada foi salvo: uma foto não pôde ser enviada', {
+      description: `Foto "${ photoName }"${ variantLabel }: ${ error.message } Ela está marcada em vermelho na galeria.`
+    } );
+
+    return variant ? 'section-variants' : 'section-gallery';
+  };
+
   const persistPayload = async (
     targetStatus: ProductStatus
   ): Promise<{ saved: ProductDetailDto | null; firstInvalidSectionId: string | null }> => {
-    const payload = mapFormStateToSavePayload( form, targetStatus );
-    const submittedSlug = payload.slug ?? '';
+    const submittedSlug = form.slug.trim().toLowerCase();
+    let staged: StagedImages = new Map();
+    let isSaveRequestSent = false;
     isSaving.value = true;
 
+    if ( form.images.some( ( image ) => image.uploadError ) ) {
+      form.images = form.images.map( ( image ) => ( { ...image, uploadError: undefined } ) );
+    }
+
+    // Uncropped photos and photos of disabled variations were confirmed as discarded before saving.
+    const savableState: ProductEditorState = { ...form, images: getSavableImages( form ) };
+
     try {
+      staged = await stagePendingImages( savableState.images, ( done, total ) => {
+        imageUploadProgress.value = { done, total };
+      } );
+      const payload = mapFormStateToSavePayload( savableState, targetStatus, staged );
+
       const targetId = activeProductId.value;
+      isSaveRequestSent = true;
       const saved = targetId !== null
         ? await updateProductApi( targetId, payload )
         : await createProductApi( payload );
 
       return { saved, firstInvalidSectionId: null };
     } catch ( error ) {
+      // Uploads failed before the product was sent; staging already removed the files it had created.
+      if ( error instanceof ImageUploadError ) {
+        return { saved: null, firstInvalidSectionId: reportFailedUpload( error ) };
+      }
+
+      // Without a server response the save may still be running or have committed, so its files must stay.
+      const isOutcomeUnknown = isSaveRequestSent && !isDefinitiveApiError( error );
+      if ( isOutcomeUnknown ) {
+        hasUnconfirmedSave.value = true;
+        notifyUnconfirmedSave();
+        return { saved: null, firstInvalidSectionId: null };
+      }
+
+      await cleanupStagedImages( staged );
       const mapped = applyServerErrorToFields( error, submittedSlug );
       toast.error( 'Não foi possível salvar o produto', {
         description: mapped.message
@@ -525,28 +732,28 @@ export const useProductEditor = (
       return { saved: null, firstInvalidSectionId: mapped.firstInvalidSectionId };
     } finally {
       isSaving.value = false;
+      imageUploadProgress.value = null;
     }
-  };
-
-  const mapDetailPreservingLocalImages = (
-    detail: ProductDetailDto,
-    currentImages: ProductEditorState[ 'images' ]
-  ): ProductEditorState => {
-    const mapped = mapProductDetailToFormState( detail );
-    if ( mapped.images.length === 0 && currentImages.length > 0 ) {
-      mapped.images = currentImages;
-    }
-    return mapped;
   };
 
   const recordSavedProduct = async ( saved: ProductDetailDto ) => {
     loadedProduct.value = saved;
     isSlugManual.value = true;
-    await assignFormState( mapDetailPreservingLocalImages( saved, form.images ) );
+    await assignFormState( mapProductDetailToFormState( saved ) );
   };
 
   const saveCurrentStatus = async (): Promise<{ saved: ProductDetailDto | null; firstInvalidSectionId: string | null }> => {
-    if ( isSaving.value || isDuplicating.value ) {
+    if ( isSaving.value || isDuplicating.value || confirmDialog.value.open ) {
+      return { saved: null, firstInvalidSectionId: null };
+    }
+
+    if ( isReadingPhotos.value ) {
+      toast.info( 'Aguarde o carregamento das fotos terminar antes de salvar.' );
+      return { saved: null, firstInvalidSectionId: null };
+    }
+
+    if ( hasUnconfirmedSave.value ) {
+      notifyUnconfirmedSave();
       return { saved: null, firstInvalidSectionId: null };
     }
 
@@ -556,6 +763,10 @@ export const useProductEditor = (
         description: Object.values( validationErrors.value )[ 0 ]
       } );
       return { saved: null, firstInvalidSectionId: validation.firstInvalidSectionId };
+    }
+
+    if ( !( await confirmPreSaveImpacts() ) ) {
+      return { saved: null, firstInvalidSectionId: null };
     }
 
     const previousStatus = loadedProduct.value?.status;
@@ -640,6 +851,11 @@ export const useProductEditor = (
       return { firstInvalidSectionId: null };
     }
 
+    if ( isReadingPhotos.value ) {
+      toast.info( 'Aguarde o carregamento das fotos terminar antes de salvar.' );
+      return { firstInvalidSectionId: null };
+    }
+
     duplicateDialogOpen.value = false;
     const result = await saveCurrentStatus();
     if ( result.saved ) {
@@ -707,7 +923,18 @@ export const useProductEditor = (
   };
 
   const saveAndLeave = async (): Promise<{ firstInvalidSectionId: string | null }> => {
-    if ( isSaving.value || isDuplicating.value ) {
+    if ( isSaving.value || isDuplicating.value || confirmDialog.value.open ) {
+      return { firstInvalidSectionId: null };
+    }
+
+    if ( isReadingPhotos.value ) {
+      toast.info( 'Aguarde o carregamento das fotos terminar antes de salvar.' );
+      return { firstInvalidSectionId: null };
+    }
+
+    if ( hasUnconfirmedSave.value ) {
+      leaveDialogOpen.value = false;
+      notifyUnconfirmedSave();
       return { firstInvalidSectionId: null };
     }
 
@@ -738,6 +965,10 @@ export const useProductEditor = (
         description: Object.values( validationErrors.value )[ 0 ]
       } );
       return { firstInvalidSectionId: validation.firstInvalidSectionId };
+    }
+
+    if ( !( await confirmPreSaveImpacts() ) ) {
+      return { firstInvalidSectionId: null };
     }
 
     const result = await persistPayload( targetStatus );
@@ -777,6 +1008,7 @@ export const useProductEditor = (
 
   onBeforeUnmount( () => {
     isUnmounted = true;
+    revokeBlobUrls( form.images.map( ( image ) => image.url ) );
     window.removeEventListener( 'beforeunload', handleBeforeUnload );
   } );
 
@@ -789,6 +1021,12 @@ export const useProductEditor = (
     isLoading,
     isSaving,
     isDuplicating,
+    isReadingPhotos,
+    imageUploadProgress,
+    hasUnconfirmedSave,
+    confirmDialog,
+    acceptConfirmDialog,
+    cancelConfirmDialog,
     loadError,
     notFound,
     loadedProduct,
@@ -803,6 +1041,7 @@ export const useProductEditor = (
     leaveDialogOpen,
     duplicateDialogOpen,
     reload: loadEditorContext,
+    setPhotoReading,
     setSlugManual,
     regenerateSlug,
     syncVariantMatrix,

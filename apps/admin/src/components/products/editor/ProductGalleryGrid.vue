@@ -1,6 +1,6 @@
 <template>
   <div class="relative" :class="compact ? 'space-y-3' : 'space-y-5'" @dragenter.prevent="handleContainerDragEnter" @dragover.prevent="handleContainerDragOver" @dragleave="handleContainerDragLeave" @drop.prevent="handleContainerDrop">
-    <input type="file" accept="image/*" multiple class="sr-only" ref="fileInputRef" @change="handleFileInputChange" />
+    <input type="file" multiple class="sr-only" :accept="ACCEPTED_FILE_TYPES" ref="fileInputRef" @change="handleFileInputChange" />
 
     <!-- Subtle File-Drop Overlay When Gallery Already Has Images -->
     <div class="pointer-events-none absolute inset-0 z-20 rounded-2xl border-2 border-dashed border-primary bg-background/85 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2 text-center p-4" v-if="images.length > 0 && isFileDragOver">
@@ -30,6 +30,12 @@
       </div>
     </div>
 
+    <!-- Reading Selected Photos Feedback -->
+    <p role="status" class="flex items-center gap-1.5 text-xs font-medium text-gold-dark" v-if="isReading">
+      <Loader2 class="size-3.5 animate-spin shrink-0" aria-hidden="true" />
+      <span>Processando fotos selecionadas...</span>
+    </p>
+
     <!-- Validation Error -->
     <p class="text-xs font-medium text-destructive" v-if="error">
       {{ error }}
@@ -38,37 +44,31 @@
     <!-- Reorderable 1:1 Image Cards Grid -->
     <TooltipProvider v-if="images.length > 0" :delay-duration="250">
       <TransitionGroup tag="ul" name="gallery-sort" :class="compact ? 'grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-2.5' : 'grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3'" :aria-label="gridAriaLabel">
-        <li draggable="true" class="group rounded-2xl border bg-background/95 p-1.5 space-y-1.5 transition-colors shadow-warm-sm cursor-grab active:cursor-grabbing" v-for="img in images" :key="img.id" :class="[ draggingImageId === img.id ? 'opacity-45 border-primary border-dashed ring-2 ring-primary/35 cursor-grabbing' : img.id === coverImageId ? 'border-primary/70' : 'border-gold-light/40 hover:border-gold-light' ]" @dragstart="handleCardDragStart( img.id, $event )" @dragover.prevent="handleCardDragOver( img.id, $event )" @drop.prevent="handleCardDrop( img.id, $event )" @dragend="handleCardDragEnd">
-          <!-- Square Thumbnail + Badges + Drag Handle -->
+        <li draggable="true" class="group rounded-2xl border bg-background/95 p-1.5 transition-colors shadow-warm-sm cursor-grab active:cursor-grabbing" v-for="img in images" :key="img.id" :class="getCardClass( img )" @dragstart="handleCardDragStart( img.id, $event )" @dragover.prevent="handleCardDragOver( img.id, $event )" @drop.prevent="handleCardDrop( img.id, $event )" @dragend="handleCardDragEnd">
+          <!-- Square Thumbnail + Badges + Quick Actions -->
           <div class="relative aspect-square rounded-xl overflow-hidden border border-gold-light/25 bg-white">
             <img class="size-full object-cover select-none" draggable="false" :src="img.url" :alt="img.alt || productName || 'Imagem do produto'" />
 
-            <!-- Top Badges -->
-            <div class="absolute top-1.5 left-1.5 right-1.5 flex flex-wrap items-start justify-between gap-1 pointer-events-none">
+            <!-- A div, not a button: a button would block dragging the card in some browsers -->
+            <Tooltip :disabled="!getProblemDescription( img ) || draggingImageId !== null">
+              <TooltipTrigger :as-child="true">
+                <div role="button" tabindex="0" class="absolute inset-0 rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" :aria-label="`Editar foto: ${ img.alt || nameSource }`" @click="openPhotoEditor( img )" @keydown.enter.prevent="openPhotoEditor( img )" @keydown.space.prevent="openPhotoEditor( img )" />
+              </TooltipTrigger>
+
+              <TooltipContent side="bottom" class="max-w-56 text-center">{{ getProblemDescription( img ) }}</TooltipContent>
+            </Tooltip>
+
+            <!-- Top: Cover Badge / Set as Cover + Delete -->
+            <div class="pointer-events-none absolute top-1.5 left-1.5 right-1.5 flex items-start justify-between gap-1">
               <Badge class="rounded-full bg-primary text-primary-foreground px-2 py-0.5 text-[10px] font-semibold shadow-warm-sm" v-if="img.id === coverImageId">
                 <Star class="size-2.5 fill-current" aria-hidden="true" />
                 {{ coverBadgeLabel }}
               </Badge>
 
-              <span class="ml-auto inline-flex items-center justify-center size-6 rounded-lg bg-dark-deep/70 text-background backdrop-blur-sm opacity-80 group-hover:opacity-100" aria-hidden="true">
-                <GripVertical class="size-3.5" />
-              </span>
-            </div>
-
-            <!-- Bottom Status Badges -->
-            <div class="absolute bottom-1.5 left-1.5 right-1.5 flex flex-wrap items-center gap-1 pointer-events-none" v-if="img.backgroundRemoved">
-              <Badge variant="outline" class="rounded-full border-gold-light/70 bg-white/95 px-1.5 py-0 text-[9px] font-semibold text-gold-dark shadow-warm-sm">
-                Fundo branco
-              </Badge>
-            </div>
-          </div>
-
-          <!-- Per-Image Quick Actions -->
-          <div class="flex items-center justify-between gap-1">
-            <div class="flex items-center gap-0.5">
-              <Tooltip v-if="img.id !== coverImageId">
+              <!-- Hidden instead of removed on the cover: unmounting an open tooltip re-renders the list twice and skips the move animation -->
+              <Tooltip>
                 <TooltipTrigger :as-child="true">
-                  <button type="button" class="inline-flex items-center justify-center size-6 rounded-lg text-muted-foreground hover:text-gold-dark hover:bg-surface transition-colors cursor-pointer" :aria-label="setAsCoverLabel" @click="setAsCover( img.id )">
+                  <button type="button" class="pointer-events-auto inline-flex items-center justify-center size-6 rounded-lg bg-dark-deep/70 text-background backdrop-blur-sm opacity-80 group-hover:opacity-100 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer" v-show="img.id !== coverImageId" :aria-label="setAsCoverLabel" @click="setAsCover( img.id )">
                     <Star class="size-3.5" aria-hidden="true" />
                   </button>
                 </TooltipTrigger>
@@ -78,38 +78,26 @@
 
               <Tooltip>
                 <TooltipTrigger :as-child="true">
-                  <button type="button" aria-label="Re-recortar imagem em 1:1" class="inline-flex items-center justify-center size-6 rounded-lg text-muted-foreground hover:text-gold-dark hover:bg-surface transition-colors cursor-pointer" @click="openRecropForImage( img )">
-                    <Crop class="size-3.5" aria-hidden="true" />
+                  <button type="button" aria-label="Excluir foto" class="pointer-events-auto inline-flex items-center justify-center size-6 rounded-lg bg-dark-deep/70 text-background backdrop-blur-sm opacity-80 group-hover:opacity-100 hover:bg-destructive hover:text-destructive-foreground transition-colors cursor-pointer" @click="removeImage( img.id )">
+                    <Trash2 class="size-3.5" aria-hidden="true" />
                   </button>
                 </TooltipTrigger>
 
-                <TooltipContent side="bottom">Re-recortar 1:1</TooltipContent>
-              </Tooltip>
-
-              <Tooltip>
-                <TooltipTrigger :as-child="true">
-                  <span tabindex="0" class="inline-flex rounded-lg cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    <button type="button" disabled aria-label="Aplicar fundo branco (em breve)" class="pointer-events-none inline-flex items-center justify-center size-6 rounded-lg text-muted-foreground opacity-45">
-                      <Wand2 class="size-3.5" aria-hidden="true" />
-                    </button>
-                  </span>
-                </TooltipTrigger>
-
-                <TooltipContent side="bottom">
-                  Remoção de fundo branco disponível em breve
-                </TooltipContent>
+                <TooltipContent side="bottom">Excluir foto</TooltipContent>
               </Tooltip>
             </div>
 
-            <Tooltip>
-              <TooltipTrigger :as-child="true">
-                <button type="button" aria-label="Excluir imagem" class="inline-flex items-center justify-center size-6 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer" @click="removeImage( img.id )">
-                  <Trash2 class="size-3.5" aria-hidden="true" />
-                </button>
-              </TooltipTrigger>
+            <!-- Bottom Status Badges -->
+            <div class="absolute bottom-1.5 left-1.5 right-1.5 flex flex-wrap items-center gap-1 pointer-events-none">
+              <Badge variant="outline" class="rounded-full px-1.5 py-0 text-[9px] font-semibold shadow-warm-sm" :class="getReadinessBadge( img ).class">
+                <component class="size-2.5" aria-hidden="true" :is="getReadinessBadge( img ).icon" />
+                {{ getReadinessBadge( img ).label }}
+              </Badge>
 
-              <TooltipContent side="bottom">Excluir foto</TooltipContent>
-            </Tooltip>
+              <Badge variant="outline" class="rounded-full border-amber-500/50 bg-amber-50 px-1.5 py-0 text-[9px] font-semibold text-amber-900 shadow-warm-sm" v-if="isLowResolutionImage( img )">
+                Baixa resolução
+              </Badge>
+            </div>
           </div>
         </li>
 
@@ -136,23 +124,62 @@
       {{ helperText }}
     </p>
 
-    <!-- 1:1 Interactive Crop & White Background Dialog -->
-    <ProductImageCropDialog :open="cropDialogOpen" :items="cropQueue" @update:open="handleCropDialogOpenChange" @complete="handleCropComplete" />
+    <!-- Crop, File Name & Alt Text -->
+    <ProductImageEditorDialog :open="editorOpen" :target="editorTarget" @update:open="editorOpen = $event" @complete="handleEditorComplete" />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { computed, onBeforeUnmount, ref } from 'vue';
-  import { Crop, GripVertical, ImagePlus, Star, Trash2, UploadCloud, Wand2 } from '@lucide/vue';
+  import { computed, markRaw, onBeforeUnmount, ref, watch, type Component } from 'vue';
+  import { AlertCircle, CheckCircle2, Crop, Image as ImageIcon, ImagePlus, Loader2, Star, Trash2, UploadCloud } from '@lucide/vue';
   import { toast } from 'vue-sonner';
+  import { PRODUCT_IMAGE_ACCEPTED_MIME_TYPES, PRODUCT_IMAGE_MAX_FILE_SIZE_BYTES, PRODUCT_IMAGE_MAX_SHARED_COUNT, PRODUCT_IMAGE_MIN_SOURCE_PX } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
-  import ProductImageCropDialog, { type CropQueueItem, type CroppedImageResult } from '@/components/products/editor/ProductImageCropDialog.vue';
+  import ProductImageEditorDialog, { type PhotoEditorResult, type PhotoEditorTarget } from '@/components/products/editor/ProductImageEditorDialog.vue';
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-  import type { ProductEditorImageItem } from '@/lib/product-editor';
+  import { fetchProductImageOriginalApi } from '@/lib/media-api';
+  import { buildAutoImageNames, getImageReadiness, getImagesNeedingCrop, isLowResolutionImage, isTooSmallImage, UNNAMED_PRODUCT_LABEL, type ProductEditorImageItem, type ProductImageReadiness } from '@/lib/product-editor';
+  import { LOW_RESOLUTION_PX, readImagePreview, type ImageSize } from '@/lib/square-crop';
+
+  const ACCEPTED_MIME_TYPES: readonly string[] = PRODUCT_IMAGE_ACCEPTED_MIME_TYPES;
+  const ACCEPTED_FILE_TYPES = ACCEPTED_MIME_TYPES.join( ',' );
+  const ACCEPTED_FORMATS_LABEL = 'JPG, PNG, WebP ou AVIF';
+  const MAX_FILE_SIZE_LABEL = `${ PRODUCT_IMAGE_MAX_FILE_SIZE_BYTES / ( 1024 * 1024 ) } MB`;
+
+  const READINESS_BADGES: Record<ProductImageReadiness, { label: string; icon: Component; class: string }> = {
+    'needs-crop': {
+      label: 'Recortar',
+      icon: Crop,
+      class: 'border-amber-500 bg-amber-400 text-amber-950'
+    },
+    original: {
+      label: 'Original',
+      icon: ImageIcon,
+      class: 'border-gold-light/70 bg-white/95 text-muted-foreground'
+    },
+    adjusted: {
+      label: 'Ajustada',
+      icon: CheckCircle2,
+      class: 'border-emerald-600/30 bg-emerald-50 text-emerald-800'
+    }
+  };
+
+  const TOO_SMALL_BADGE = {
+    label: 'Pequena',
+    icon: Crop,
+    class: 'border-amber-500 bg-amber-400 text-amber-950'
+  };
+
+  interface ReadPhoto {
+    file: File;
+    size: ImageSize;
+    preview: Blob;
+  }
 
   const props = withDefaults( defineProps<{
     images: ProductEditorImageItem[];
     productName: string;
+    maxImages?: number;
     targetVariantKey?: string | null;
     prependNewUploads?: boolean;
     coverBadgeLabel?: string;
@@ -165,14 +192,15 @@
     compact?: boolean;
     error?: string;
   }>(), {
+    maxImages: PRODUCT_IMAGE_MAX_SHARED_COUNT,
     targetVariantKey: null,
     prependNewUploads: false,
     coverBadgeLabel: 'Capa',
     setAsCoverLabel: 'Definir como capa',
     emptyTitle: 'Arraste suas fotos aqui ou clique para selecionar',
-    emptyDescription: 'Upload múltiplo com recorte quadrado 1:1 imediato e opção de fundo branco. A 1ª foto será a capa.',
+    emptyDescription: 'Selecione várias fotos de uma vez e depois clique em cada uma para ajustar o recorte 1:1. A 1ª foto será a capa.',
     dropOverlayLabel: 'Solte as fotos aqui para adicionar à galeria',
-    helperText: 'Arraste os cards para reordenar • A 1ª foto será a capa • Recorte 1:1 disponível em cada imagem.',
+    helperText: 'Clique em uma foto para ajustar • Fotos não quadradas precisam de recorte antes de salvar • Arraste para reordenar • A 1ª foto será a capa.',
     gridAriaLabel: 'Imagens do produto',
     compact: false,
     error: undefined
@@ -180,31 +208,82 @@
 
   const emit = defineEmits<{
     'update:images': [ images: ProductEditorImageItem[] ];
+    'update:reading': [ reading: boolean ];
   }>();
 
   const fileInputRef = ref<HTMLInputElement | null>( null );
   const isFileDragOver = ref<boolean>( false );
   const draggingImageId = ref<string | null>( null );
+  const activeReadBatches = ref<number>( 0 );
+  const isReading = computed<boolean>( () => activeReadBatches.value > 0 );
   let lastLiveSwapAt = 0;
+  let isUnmounted = false;
+  let readBatchQueue: Promise<void> = Promise.resolve();
 
-  const cropDialogOpen = ref<boolean>( false );
-  const cropQueue = ref<CropQueueItem[]>( [] );
-  const pendingObjectUrls = ref<string[]>( [] );
-
-  const revokePendingObjectUrls = () => {
-    for ( const url of pendingObjectUrls.value ) {
-      URL.revokeObjectURL( url );
-    }
-    pendingObjectUrls.value = [];
-  };
+  watch( isReading, ( reading ) => {
+    emit( 'update:reading', reading );
+  } );
 
   onBeforeUnmount( () => {
-    revokePendingObjectUrls();
+    isUnmounted = true;
+    if ( isReading.value ) {
+      emit( 'update:reading', false );
+    }
   } );
+
+  const editorOpen = ref<boolean>( false );
+  // Kept after closing, so the dialog still has its content during the closing animation.
+  const editorTarget = ref<PhotoEditorTarget | null>( null );
+
+  const nameSource = computed<string>( () => props.productName.trim() || UNNAMED_PRODUCT_LABEL );
 
   const coverImageId = computed<string | null>( () => {
     return props.images[ 0 ]?.id ?? null;
   } );
+
+  const getReadinessBadge = ( image: ProductEditorImageItem ) => {
+    if ( image.uploadError ) {
+      return { label: 'Falhou ao enviar', icon: AlertCircle, class: 'border-destructive/60 bg-destructive text-destructive-foreground' };
+    }
+
+    return isTooSmallImage( image ) ? TOO_SMALL_BADGE : READINESS_BADGES[ getImageReadiness( image ) ];
+  };
+
+  const getProblemDescription = ( image: ProductEditorImageItem ): string | null => {
+    if ( image.uploadError ) {
+      return image.uploadError;
+    }
+
+    if ( isTooSmallImage( image ) ) {
+      return `Esta foto é menor que ${ PRODUCT_IMAGE_MIN_SOURCE_PX } px. Para usá-la, reduza o zoom no recorte e complete com margem branca ou substitua por outra.`;
+    }
+
+    if ( getImageReadiness( image ) === 'needs-crop' ) {
+      return 'Esta foto precisa ser recortada antes de salvar. Clique para recortar.';
+    }
+
+    if ( isLowResolutionImage( image ) ) {
+      return `Esta foto é menor que ${ LOW_RESOLUTION_PX } px e pode ficar pouco nítida na loja. Prefira uma foto maior.`;
+    }
+
+    return null;
+  };
+
+  const getCardClass = ( image: ProductEditorImageItem ): string => {
+    if ( draggingImageId.value === image.id ) {
+      return 'opacity-45 border-primary border-dashed ring-2 ring-primary/35 cursor-grabbing';
+    }
+
+    if ( image.uploadError ) {
+      return 'border-destructive ring-2 ring-destructive/35';
+    }
+
+    if ( getImageReadiness( image ) === 'needs-crop' ) {
+      return 'border-2 border-dashed border-amber-400';
+    }
+
+    return image.id === coverImageId.value ? 'border-primary/70' : 'border-gold-light/40 hover:border-gold-light';
+  };
 
   const triggerFilePicker = () => {
     fileInputRef.value?.click();
@@ -214,36 +293,131 @@
     triggerFilePicker
   } );
 
-  const enqueueImageFiles = ( fileList: FileList | File[] ) => {
-    const validFiles = Array.from( fileList ).filter( ( file ) => file.type.startsWith( 'image/' ) );
-    if ( validFiles.length === 0 ) {
-      toast.error( 'Selecione apenas arquivos de imagem válidos' );
+  const countFreeSlots = (): number => Math.max( 0, props.maxImages - props.images.length );
+
+  const warnAboutGalleryLimit = ( addedCount: number ) => {
+    if ( addedCount === 0 ) {
+      toast.error( `Limite de ${ props.maxImages } fotos nesta galeria atingido` );
       return;
     }
 
-    revokePendingObjectUrls();
-    const objectUrls: string[] = [];
-
-    cropQueue.value = validFiles.map( ( file, index ) => {
-      const objectUrl = URL.createObjectURL( file );
-      objectUrls.push( objectUrl );
-      return {
-        id: `crop-${ Date.now() }-${ index }`,
-        sourceUrl: objectUrl,
-        fileName: file.name,
-        backgroundRemoved: false,
-        targetVariantId: props.targetVariantKey ?? null
-      };
+    toast.warning( `Apenas ${ addedCount } ${ addedCount === 1 ? 'foto foi adicionada' : 'fotos foram adicionadas' }`, {
+      description: `O limite desta galeria é de ${ props.maxImages } fotos.`
     } );
+  };
 
-    pendingObjectUrls.value = objectUrls;
-    cropDialogOpen.value = true;
+  const selectAcceptedFiles = ( fileList: FileList | File[] ): File[] => {
+    const selectedFiles = Array.from( fileList );
+    const imageFiles = selectedFiles.filter( ( file ) => ACCEPTED_MIME_TYPES.includes( file.type ) );
+    const unsupportedCount = selectedFiles.length - imageFiles.length;
+    if ( unsupportedCount > 0 ) {
+      toast.error( `${ unsupportedCount } ${ unsupportedCount === 1 ? 'arquivo ignorado' : 'arquivos ignorados' }`, {
+        description: `Formatos aceitos: ${ ACCEPTED_FORMATS_LABEL }.`
+      } );
+    }
+    if ( imageFiles.length === 0 ) {
+      return [];
+    }
+
+    const sizedFiles = imageFiles.filter( ( file ) => file.size <= PRODUCT_IMAGE_MAX_FILE_SIZE_BYTES );
+    const oversizedCount = imageFiles.length - sizedFiles.length;
+    if ( oversizedCount > 0 ) {
+      toast.error( `${ oversizedCount } ${ oversizedCount === 1 ? 'arquivo ignorado' : 'arquivos ignorados' }`, {
+        description: `Cada foto pode ter no máximo ${ MAX_FILE_SIZE_LABEL }.`
+      } );
+    }
+
+    const freeSlots = countFreeSlots();
+    if ( sizedFiles.length > freeSlots ) {
+      warnAboutGalleryLimit( freeSlots );
+    }
+
+    return sizedFiles.slice( 0, freeSlots );
+  };
+
+  const createRawImageItem = ( { file, size, preview }: ReadPhoto, index: number ): ProductEditorImageItem => ( {
+    id: `img-${ Date.now() }-${ index }-${ Math.random().toString( 36 ).slice( 2, 7 ) }`,
+    persistedId: null,
+    url: URL.createObjectURL( preview ),
+    ...buildAutoImageNames( nameSource.value ),
+    storagePrefix: null,
+    widths: [],
+    variantKey: props.targetVariantKey ?? null,
+    pendingUpload: markRaw( { processed: null, original: file } ),
+    sourceSize: size
+  } );
+
+  const processImageBatch = async ( files: File[] ) => {
+    if ( isUnmounted ) {
+      return;
+    }
+
+    const acceptedFiles = selectAcceptedFiles( files );
+    if ( acceptedFiles.length === 0 ) {
+      return;
+    }
+
+    // One at a time: decoding dozens of camera photos at once can exhaust the tab's memory.
+    const readPhotos: ReadPhoto[] = [];
+    for ( const file of acceptedFiles ) {
+      const reading = await readImagePreview( file );
+      if ( isUnmounted ) {
+        return;
+      }
+      if ( reading ) {
+        readPhotos.push( { file, ...reading } );
+      }
+    }
+
+    const unreadableCount = acceptedFiles.length - readPhotos.length;
+    if ( unreadableCount > 0 ) {
+      toast.error( `${ unreadableCount } ${ unreadableCount === 1 ? 'arquivo não pôde ser lido' : 'arquivos não puderam ser lidos' }`, {
+        description: `Verifique se são imagens válidas (${ ACCEPTED_FORMATS_LABEL }).`
+      } );
+    }
+
+    // Counted again because another selection may have filled the gallery while these files were being read.
+    const freeSlots = countFreeSlots();
+    if ( readPhotos.length > freeSlots ) {
+      warnAboutGalleryLimit( freeSlots );
+    }
+
+    const createdImages = readPhotos.slice( 0, freeSlots ).map( createRawImageItem );
+    if ( createdImages.length === 0 ) {
+      return;
+    }
+
+    emit( 'update:images', props.prependNewUploads ? [ ...createdImages, ...props.images ] : [ ...props.images, ...createdImages ] );
+
+    const needsCropCount = getImagesNeedingCrop( createdImages ).length;
+    if ( needsCropCount > 0 ) {
+      toast.warning( `${ needsCropCount } ${ needsCropCount === 1 ? 'foto precisa' : 'fotos precisam' } de recorte`, {
+        description: 'Clique nas fotos destacadas em amarelo para ajustá-las antes de salvar.'
+      } );
+    }
+  };
+
+  // Selected photos go straight to the gallery as raw items; each one is adjusted later by clicking it.
+  const addImageFiles = async ( fileList: FileList | File[] ) => {
+    const files = Array.from( fileList );
+    if ( files.length === 0 ) {
+      return;
+    }
+
+    activeReadBatches.value += 1;
+    const run = readBatchQueue.then( () => processImageBatch( files ) );
+    readBatchQueue = run.catch( () => undefined );
+    try {
+      await run;
+    } finally {
+      activeReadBatches.value = Math.max( 0, activeReadBatches.value - 1 );
+    }
   };
 
   const handleFileInputChange = ( event: Event ) => {
     const input = event.target as HTMLInputElement;
     if ( input.files && input.files.length > 0 ) {
-      enqueueImageFiles( input.files );
+      void addImageFiles( Array.from( input.files ) );
     }
     input.value = '';
   };
@@ -281,65 +455,70 @@
     }
 
     if ( event.dataTransfer?.files && event.dataTransfer.files.length > 0 ) {
-      enqueueImageFiles( event.dataTransfer.files );
+      void addImageFiles( Array.from( event.dataTransfer.files ) );
     }
   };
 
-  const openRecropForImage = ( image: ProductEditorImageItem ) => {
-    revokePendingObjectUrls();
-    cropQueue.value = [
-      {
-        id: `recrop-${ image.id }`,
-        sourceUrl: image.url,
-        fileName: image.alt || props.productName || 'imagem-produto',
-        backgroundRemoved: image.backgroundRemoved,
-        existingImageId: image.id,
-        targetVariantId: image.variantKey
+  // Crops always start from the original: the local file when not uploaded yet, otherwise the one stored by the API.
+  const resolveCropSource = ( image: ProductEditorImageItem ): Promise<Blob> => {
+    if ( image.pendingUpload?.original ) {
+      return Promise.resolve( image.pendingUpload.original );
+    }
+
+    if ( image.persistedId !== null ) {
+      return fetchProductImageOriginalApi( image.persistedId );
+    }
+
+    return Promise.reject( new Error( `Image ${ image.id } has no original file` ) );
+  };
+
+  const openPhotoEditor = ( image: ProductEditorImageItem ) => {
+    if ( editorOpen.value ) {
+      return;
+    }
+
+    editorTarget.value = {
+      imageId: image.id,
+      previewUrl: image.url,
+      hasAdjustment: getImageReadiness( image ) === 'adjusted',
+      loadSource: () => resolveCropSource( image ),
+      nameSource: nameSource.value,
+      names: {
+        fileSlug: image.fileSlug,
+        isFileSlugManual: image.isFileSlugManual,
+        alt: image.alt,
+        isAltManual: image.isAltManual
       }
-    ];
-    cropDialogOpen.value = true;
+    };
+    editorOpen.value = true;
   };
 
-  const handleCropComplete = ( results: CroppedImageResult[] ) => {
-    let nextImages = [ ...props.images ];
-    const createdImages: ProductEditorImageItem[] = [];
+  // The local original is kept so the photo can be re-cropped again before the product is saved.
+  const applyAdjustment = ( image: ProductEditorImageItem, adjustment: PhotoEditorResult[ 'adjustment' ] ): ProductEditorImageItem => {
+    if ( !adjustment ) {
+      return image;
+    }
 
-    for ( const [ index, result ] of results.entries() ) {
-      if ( result.existingImageId ) {
-        nextImages = nextImages.map( ( img ) => (
-          img.id === result.existingImageId
-            ? { ...img, url: result.url, backgroundRemoved: result.backgroundRemoved }
-            : img
-        ) );
-        continue;
+    return {
+      ...image,
+      url: adjustment.previewUrl,
+      pendingUpload: markRaw( { processed: adjustment.processed, original: image.pendingUpload?.original ?? null } ),
+      sourceSize: null,
+      uploadError: undefined
+    };
+  };
+
+  const handleEditorComplete = ( { imageId, names, adjustment }: PhotoEditorResult ) => {
+    const target = props.images.find( ( img ) => img.id === imageId );
+    if ( !target ) {
+      if ( adjustment ) {
+        URL.revokeObjectURL( adjustment.previewUrl );
       }
-
-      createdImages.push( {
-        id: `img-${ Date.now() }-${ index }-${ Math.random().toString( 36 ).slice( 2, 7 ) }`,
-        url: result.url,
-        alt: props.productName.trim() || result.alt,
-        backgroundRemoved: result.backgroundRemoved,
-        variantKey: result.targetVariantId ?? props.targetVariantKey ?? null
-      } );
+      return;
     }
 
-    if ( createdImages.length > 0 ) {
-      nextImages = props.prependNewUploads
-        ? [ ...createdImages, ...nextImages ]
-        : [ ...nextImages, ...createdImages ];
-    }
-
-    emit( 'update:images', nextImages );
-    revokePendingObjectUrls();
-    cropQueue.value = [];
-  };
-
-  const handleCropDialogOpenChange = ( nextOpen: boolean ) => {
-    cropDialogOpen.value = nextOpen;
-    if ( !nextOpen ) {
-      revokePendingObjectUrls();
-      cropQueue.value = [];
-    }
+    const updatedImage = applyAdjustment( { ...target, ...names }, adjustment );
+    emit( 'update:images', props.images.map( ( img ) => ( img.id === target.id ? updatedImage : img ) ) );
   };
 
   const setAsCover = ( imageId: string ) => {

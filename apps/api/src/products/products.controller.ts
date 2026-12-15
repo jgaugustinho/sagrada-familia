@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, StreamableFile } from '@nestjs/common';
 import type { BulkDeleteProductsRequest, BulkProductsMutationResultDto, BulkUpdateProductCategoryRequest, BulkUpdateProductPriceRequest, BulkUpdateProductPromotionRequest, BulkUpdateProductStatusRequest, BulkUpdateProductStockRequest, CreateProductRequest, ProductAvailabilityResponseDto, ProductDetailDto, ProductListItemDto, ProductListResponseDto, QuickUpdateProductRequest, UpdateProductRequest, UpdateProductStatusRequest } from '@sagrada-familia/contracts';
 import { bulkDeleteProductsSchema, bulkUpdateProductCategorySchema, bulkUpdateProductPriceSchema, bulkUpdateProductPromotionSchema, bulkUpdateProductStatusSchema, bulkUpdateProductStockSchema, checkAvailabilityQuerySchema, positiveIntIdSchema, productListQuerySchema, quickUpdateProductSchema, saveProductSchema, updateProductStatusSchema, type CheckAvailabilityQueryInput, type ProductListQueryInput } from './products.schemas.js';
 import { ProductsService } from './products.service.js';
@@ -20,6 +20,13 @@ export class ProductsController {
     @Query( { schema: checkAvailabilityQuerySchema } ) query: CheckAvailabilityQueryInput
   ): Promise<ProductAvailabilityResponseDto> {
     return this.products.checkAvailability( query );
+  }
+
+  @Get( 'images/:imageId/original' )
+  getOriginalImage(
+    @Param( 'imageId', { schema: positiveIntIdSchema } ) imageId: number
+  ): Promise<StreamableFile> {
+    return this.products.getOriginalImageStream( imageId );
   }
 
   @Get( ':id' )

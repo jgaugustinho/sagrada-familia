@@ -1,6 +1,9 @@
 import type { BulkDeleteProductsRequest, BulkProductsMutationResultDto, BulkUpdateProductCategoryRequest, BulkUpdateProductPriceRequest, BulkUpdateProductPromotionRequest, BulkUpdateProductStatusRequest, BulkUpdateProductStockRequest, CreateProductRequest, ProductAvailabilityQueryParams, ProductAvailabilityResponseDto, ProductDetailDto, ProductListItemDto, ProductListQueryParams, ProductListResponseDto, QuickUpdateProductRequest, UpdateProductRequest, UpdateProductStatusRequest } from '@sagrada-familia/contracts';
 import { api } from '@/lib/api';
 
+// Saving or duplicating may copy image files in object storage, which can exceed the default timeout.
+const IMAGE_ASSET_TIMEOUT_MS = 60_000;
+
 export async function fetchProductsApi( params: ProductListQueryParams ): Promise<ProductListResponseDto> {
   const query: Record<string, string | number | boolean> = {};
 
@@ -56,7 +59,7 @@ export async function updateProductStatusApi(
 }
 
 export async function duplicateProductApi( id: number ): Promise<ProductListItemDto> {
-  const { data } = await api.post<ProductListItemDto>( `/products/${ id }/duplicate` );
+  const { data } = await api.post<ProductListItemDto>( `/products/${ id }/duplicate`, undefined, { timeout: IMAGE_ASSET_TIMEOUT_MS } );
   return data;
 }
 
@@ -112,12 +115,12 @@ export async function fetchProductByIdApi( id: number ): Promise<ProductDetailDt
 }
 
 export async function createProductApi( payload: CreateProductRequest ): Promise<ProductDetailDto> {
-  const { data } = await api.post<ProductDetailDto>( '/products', payload );
+  const { data } = await api.post<ProductDetailDto>( '/products', payload, { timeout: IMAGE_ASSET_TIMEOUT_MS } );
   return data;
 }
 
 export async function updateProductApi( id: number, payload: UpdateProductRequest ): Promise<ProductDetailDto> {
-  const { data } = await api.put<ProductDetailDto>( `/products/${ id }`, payload );
+  const { data } = await api.put<ProductDetailDto>( `/products/${ id }`, payload, { timeout: IMAGE_ASSET_TIMEOUT_MS } );
   return data;
 }
 

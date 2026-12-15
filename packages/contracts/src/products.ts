@@ -1,3 +1,5 @@
+import { slugifyText } from './search.js';
+
 // Validation and domain constants shared by the API (Zod schemas) and admin UI.
 export const PRODUCT_STATUSES = [ 'active', 'draft', 'archived' ] as const;
 export type ProductStatus = ( typeof PRODUCT_STATUSES )[ number ];
@@ -32,6 +34,19 @@ export const PRODUCT_SEO_TITLE_MAX_LENGTH = 160;
 export const PRODUCT_SEO_DESCRIPTION_MAX_LENGTH = 320;
 export const PRODUCT_VARIANT_NAME_MAX_LENGTH = 120;
 export const PRODUCT_SKU_MAX_LENGTH = 64;
+export const PRODUCT_IMAGE_BREAKPOINTS = [ 200, 480, 900, 1400 ] as const;
+export const PRODUCT_IMAGE_MAX_WIDTH = 1400;
+export const PRODUCT_IMAGE_MIN_WIDTH = 200;
+// Smallest usable photo: anything below this looks blurry on the product page.
+export const PRODUCT_IMAGE_MIN_SOURCE_PX = 600;
+export const PRODUCT_IMAGE_DEFAULT_WIDTH = 900;
+export const PRODUCT_IMAGE_FILE_SLUG_MAX_LENGTH = 90;
+export const PRODUCT_IMAGE_FALLBACK_FILE_SLUG = 'imagem';
+export const PRODUCT_IMAGE_ALT_MAX_LENGTH = 200;
+export const PRODUCT_IMAGE_MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024;
+export const PRODUCT_IMAGE_MAX_SHARED_COUNT = 20;
+export const PRODUCT_IMAGE_MAX_PER_VARIANT_COUNT = 10;
+export const PRODUCT_IMAGE_ACCEPTED_MIME_TYPES = [ 'image/jpeg', 'image/png', 'image/webp', 'image/avif' ] as const;
 
 export function formatSimpleProductSku( productId: number ): string {
   return `SF-${ String( productId ).padStart( 4, '0' ) }`;
@@ -189,11 +204,30 @@ export interface BulkDeleteProductsRequest {
 }
 
 // Product Detail & Editor DTOs
+export interface ProductImageVariantDto {
+  width: number;
+  url: string;
+}
+
+export interface UploadedProductImageDto {
+  url: string;
+  fileSlug: string;
+  storagePrefix: string;
+  originalKey: string | null;
+  widths: number[];
+  variants: ProductImageVariantDto[];
+}
+
 export interface ProductDetailImageDto {
   id: number;
   url: string;
   alt: string;
-  backgroundRemoved: boolean;
+  fileSlug: string;
+  isFileSlugManual: boolean;
+  isAltManual: boolean;
+  storagePrefix: string;
+  widths: number[];
+  variants: ProductImageVariantDto[];
   position: number;
   variantId: number | null;
 }
@@ -273,8 +307,22 @@ export interface ProductAttributeValueInput {
   booleanValue?: boolean | null;
 }
 
+export interface ProductImageInput {
+  id?: number;
+  variantId?: number | null;
+  variantClientKey?: string | null;
+  storagePrefix: string;
+  originalKey?: string;
+  fileSlug: string;
+  isFileSlugManual: boolean;
+  alt: string;
+  isAltManual: boolean;
+  widths: number[];
+}
+
 export interface ProductVariantInput {
   id?: number;
+  clientKey?: string;
   name: string | null;
   priceCents: number;
   compareAtPriceCents: number | null;
@@ -300,10 +348,49 @@ export interface SaveProductRequest {
   tagIds: number[];
   attributeValues: ProductAttributeValueInput[];
   variants: ProductVariantInput[];
+  images?: ProductImageInput[];
 }
 
 export type CreateProductRequest = SaveProductRequest;
 export type UpdateProductRequest = SaveProductRequest;
+
+export function normalizeImageFileSlug( raw: string ): string {
+  const slug = slugifyText( raw )
+    .slice( 0, PRODUCT_IMAGE_FILE_SLUG_MAX_LENGTH )
+    .replace( /-+$/g, '' );
+
+  return slug || PRODUCT_IMAGE_FALLBACK_FILE_SLUG;
+}
+
+export function computeProductImageWidths( sourceWidth: number ): number[] {
+  const largestWidth = Math.min( PRODUCT_IMAGE_MAX_WIDTH, sourceWidth );
+  const smallerBreakpoints = PRODUCT_IMAGE_BREAKPOINTS.filter( breakpoint => breakpoint < largestWidth );
+
+  return [ ...new Set( [ ...smallerBreakpoints, largestWidth ] ) ].sort( ( a, b ) => a - b );
+}
+
+export function buildProductImageSrcSet( variants: readonly ProductImageVariantDto[] ): string {
+  return variants.map( variant => `${ variant.url } ${ variant.width }w` ).join( ', ' );
+}
+
+export function pickDefaultProductImageUrl( variants: readonly ProductImageVariantDto[] ): string {
+  const preferred = variants.find( variant => variant.width === PRODUCT_IMAGE_DEFAULT_WIDTH );
+  const largest = variants.reduce<ProductImageVariantDto | undefined>(
+    ( current, variant ) => ( !current || variant.width > current.width ? variant : current ),
+    undefined
+  );
+
+  return ( preferred ?? largest )?.url ?? '';
+}
+
+export function pickThumbnailProductImageUrl( variants: readonly ProductImageVariantDto[] ): string {
+  const smallest = variants.reduce<ProductImageVariantDto | undefined>(
+    ( current, variant ) => ( !current || variant.width < current.width ? variant : current ),
+    undefined
+  );
+
+  return smallest?.url ?? '';
+}
 
 function clampCents( value: number ): number {
   return Math.max( 1, Math.round( value ) );

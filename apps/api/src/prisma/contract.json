@@ -815,10 +815,10 @@
                   "kind": "scalar"
                 }
               },
-              "backgroundRemoved": {
+              "fileSlug": {
                 "nullable": false,
                 "type": {
-                  "codecId": "pg/bool@1",
+                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
@@ -826,6 +826,27 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "isAltManual": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "isFileSlugManual": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "originalKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
@@ -843,7 +864,7 @@
                   "kind": "scalar"
                 }
               },
-              "url": {
+              "storagePrefix": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
@@ -852,6 +873,16 @@
               },
               "variantId": {
                 "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "widths": {
+                "many": {
+                  "elementNullable": false
+                },
+                "nullable": false,
                 "type": {
                   "codecId": "pg/int4@1",
                   "kind": "scalar"
@@ -897,11 +928,20 @@
                 "alt": {
                   "column": "alt"
                 },
-                "backgroundRemoved": {
-                  "column": "backgroundRemoved"
+                "fileSlug": {
+                  "column": "fileSlug"
                 },
                 "id": {
                   "column": "id"
+                },
+                "isAltManual": {
+                  "column": "isAltManual"
+                },
+                "isFileSlugManual": {
+                  "column": "isFileSlugManual"
+                },
+                "originalKey": {
+                  "column": "originalKey"
                 },
                 "position": {
                   "column": "position"
@@ -909,11 +949,14 @@
                 "productId": {
                   "column": "productId"
                 },
-                "url": {
-                  "column": "url"
+                "storagePrefix": {
+                  "column": "storagePrefix"
                 },
                 "variantId": {
                   "column": "variantId"
+                },
+                "widths": {
+                  "column": "widths"
                 }
               },
               "namespaceId": "public",
@@ -2085,19 +2128,22 @@
               "uniques": []
             },
             "ProductImage": {
+              "checks": [
+                {
+                  "expression": "array_position(\"widths\", NULL) IS NULL",
+                  "name": "ProductImage_widths_elem_not_null_a3b091e4",
+                  "prefix": "ProductImage_widths_elem_not_null"
+                }
+              ],
               "columns": {
                 "alt": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
                 },
-                "backgroundRemoved": {
-                  "codecId": "pg/bool@1",
-                  "dataType": "pg/bool",
-                  "default": {
-                    "kind": "literal",
-                    "value": false
-                  },
+                "fileSlug": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
                   "nullable": false
                 },
                 "id": {
@@ -2107,6 +2153,29 @@
                     "expression": "autoincrement()",
                     "kind": "function"
                   },
+                  "nullable": false
+                },
+                "isAltManual": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nullable": false
+                },
+                "isFileSlugManual": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nullable": false
+                },
+                "originalKey": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
                   "nullable": false
                 },
                 "position": {
@@ -2123,7 +2192,7 @@
                   "dataType": "pg/int4",
                   "nullable": false
                 },
-                "url": {
+                "storagePrefix": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
@@ -2132,6 +2201,14 @@
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
                   "nullable": true
+                },
+                "widths": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "many": {
+                    "elementNullable": false
+                  },
+                  "nullable": false
                 }
               },
               "foreignKeys": [
@@ -2208,7 +2285,18 @@
                   "id"
                 ]
               },
-              "uniques": []
+              "uniques": [
+                {
+                  "columns": [
+                    "originalKey"
+                  ]
+                },
+                {
+                  "columns": [
+                    "storagePrefix"
+                  ]
+                }
+              ]
             },
             "ProductSubCategory": {
               "columns": {
@@ -2831,7 +2919,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "33cc50f8760632bc28190ae3971d2ac824fcb9c0fb06f36067c14d599aa1a117"
+    "storageHash": "27510933a110d3f7706145a78715fc120b754a1afeff4bfd27ee863675990285"
   },
   "execution": {
     "executionHash": "ce5208cf88d08903cdf0bbbde260018e51f4c3ecd0676f28e20b1bca93b5b763",

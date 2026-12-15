@@ -89,16 +89,16 @@
       <div class="xl:col-span-8 space-y-6 min-w-0" :inert="isSaving || isDuplicating" :class="isSaving || isDuplicating ? 'opacity-75 transition-opacity' : ''">
         <ProductIdentityCard v-model:short-description="form.shortDescription" v-model:long-description-html="form.longDescriptionHtml" :name="form.name" :slug="form.slug" :is-slug-manual="isSlugManual" :slug-availability="slugAvailability" :errors="validationErrors" @update:name="form.name = $event" @update:slug-manual="setSlugManual" @regenerate-slug="regenerateSlug" />
 
-        <ProductGalleryCard :images="form.images" :product-name="form.name" @update:images="form.images = $event" />
+        <ProductGalleryCard :images="form.images" :product-name="form.name" :error="validationErrors.images" @update:images="form.images = $event" @update:reading="setPhotoReading( 'gallery', $event )" />
 
-        <ProductPricingVariantsCard :has-variants="form.hasVariants" :product-name="form.name" :price-cents="form.priceCents" :compare-at-price-cents="form.compareAtPriceCents" :sku="form.sku" :stock="form.stock" :track-stock="form.trackStock" :price-range="effectivePriceRangeCents" :effective-stock="effectiveStock" :available-attributes="availableAttributes" :variant-attribute="form.variantAttribute" :filter-attribute-ids="filterAttributeIds" :variants="form.variants" :images="form.images" :errors="validationErrors" @update:has-variants="form.hasVariants = $event" @update:price-cents="form.priceCents = $event" @update:compare-at-price-cents="form.compareAtPriceCents = $event" @update:stock="form.stock = $event" @update:track-stock="setTrackStock" @update:variant-attribute="form.variantAttribute = $event" @update:variants="form.variants = $event" @update:images="form.images = $event" @move-attribute-from-filter="moveAttributeFromFilterToVariant" @sync-matrix="syncVariantMatrix" @apply-price-all="applyPriceToAllVariants" @apply-stock-all="applyStockToAllVariants" @set-all-active="setAllVariantsActive" />
+        <ProductPricingVariantsCard :has-variants="form.hasVariants" :product-name="form.name" :price-cents="form.priceCents" :compare-at-price-cents="form.compareAtPriceCents" :sku="form.sku" :stock="form.stock" :track-stock="form.trackStock" :price-range="effectivePriceRangeCents" :effective-stock="effectiveStock" :available-attributes="availableAttributes" :variant-attribute="form.variantAttribute" :filter-attribute-ids="filterAttributeIds" :variants="form.variants" :images="form.images" :errors="validationErrors" @update:has-variants="form.hasVariants = $event" @update:price-cents="form.priceCents = $event" @update:compare-at-price-cents="form.compareAtPriceCents = $event" @update:stock="form.stock = $event" @update:track-stock="setTrackStock" @update:variant-attribute="form.variantAttribute = $event" @update:variants="form.variants = $event" @update:images="form.images = $event" @update:reading="setPhotoReading( 'variants', $event )" @move-attribute-from-filter="moveAttributeFromFilterToVariant" @sync-matrix="syncVariantMatrix" @apply-price-all="applyPriceToAllVariants" @apply-stock-all="applyStockToAllVariants" @set-all-active="setAllVariantsActive" />
 
         <ProductSeoCard v-model:seo-title="form.seoTitle" v-model:seo-description="form.seoDescription" :fallback-name="form.name" :fallback-short-description="form.shortDescription" :slug="normalizedSlug || form.slug" :cover-image-url="coverImageUrl" :price-range="effectivePriceRangeCents" :effective-stock="effectiveStock" />
       </div>
 
       <!-- Right Sidebar Column (4 cols) -->
       <aside class="xl:col-span-4 space-y-6 min-w-0">
-        <ProductStatusCard :status="form.status" :saved-status="loadedProduct?.status" :is-edit-mode="isEditMode" :is-dirty="isDirty" :can-save-draft="canSaveDraft" :is-saving="isSaving" :is-duplicating="isDuplicating" :validation-errors="validationErrors" :created-at="loadedProduct?.createdAt" :updated-at="loadedProduct?.updatedAt" @update:status="form.status = $event" @save="handlePrimaryHeaderAction" @duplicate="requestDuplicate" />
+        <ProductStatusCard :status="form.status" :saved-status="loadedProduct?.status" :is-edit-mode="isEditMode" :is-dirty="isDirty" :can-save-draft="canSaveDraft" :is-saving="isSaving" :is-duplicating="isDuplicating" :is-reading-photos="isReadingPhotos" :upload-progress="imageUploadProgress" :is-save-blocked="hasUnconfirmedSave" :validation-errors="validationErrors" :created-at="loadedProduct?.createdAt" :updated-at="loadedProduct?.updatedAt" @update:status="form.status = $event" @save="handlePrimaryHeaderAction" @duplicate="requestDuplicate" />
 
         <div class="space-y-6" :inert="isSaving || isDuplicating" :class="isSaving || isDuplicating ? 'opacity-75 transition-opacity' : ''">
           <ProductCategoriesCard :available-categories="availableCategories" :categories="form.categories" :error="validationErrors.categories" @update:categories="form.categories = $event" />
@@ -125,12 +125,39 @@
             Continuar editando
           </Button>
 
-          <Button type="button" variant="outline" class="rounded-xl border-gold-light/55 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" v-if="isEditMode || canSaveDraft" :disabled="isSaving || isDuplicating" @click="handleSaveAndLeave">
+          <Button type="button" variant="outline" class="rounded-xl border-gold-light/55 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" v-if="isEditMode || canSaveDraft" :disabled="isSaving || isDuplicating || isReadingPhotos" @click="handleSaveAndLeave">
             {{ isEditMode ? 'Salvar alterações e sair' : 'Salvar rascunho e sair' }}
           </Button>
 
           <Button type="button" variant="destructive" class="rounded-xl font-semibold shadow-warm-sm cursor-pointer" :disabled="isSaving || isDuplicating" @click="confirmLeaveWithoutSaving">
             Sair sem salvar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <!-- Pre-Save Confirmations (Discarded Photos / Published Product URL Changes) -->
+    <Dialog :open="confirmDialog.open" @update:open="handleConfirmDialogOpenUpdate">
+      <DialogContent class="sm:max-w-xl">
+        <DialogHeader class="pr-8">
+          <DialogTitle>{{ confirmDialog.title }}</DialogTitle>
+          <DialogDescription>{{ confirmDialog.description }}</DialogDescription>
+        </DialogHeader>
+
+        <ul class="space-y-2 text-sm" v-if="confirmDialog.items.length > 0">
+          <li class="rounded-xl border border-amber-600/30 bg-amber-500/10 px-3.5 py-2.5 text-amber-950" v-for="( item, index ) in confirmDialog.items" :key="`${ item.label }-${ index }`">
+            <span class="block text-xs font-semibold uppercase tracking-[0.12em] text-amber-900">{{ item.label }}</span>
+            <span class="block font-mono text-xs break-all">{{ item.detail }}</span>
+          </li>
+        </ul>
+
+        <DialogFooter class="flex-col-reverse sm:flex-row sm:justify-end gap-2">
+          <Button type="button" variant="outline" class="rounded-xl border-gold-light/55 bg-background text-foreground hover:bg-surface hover:text-gold-dark cursor-pointer" @click="cancelConfirmDialog">
+            {{ confirmDialog.cancelLabel }}
+          </Button>
+
+          <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" @click="acceptConfirmDialog">
+            {{ confirmDialog.confirmLabel }}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -155,7 +182,7 @@
             Duplicar versão salva
           </Button>
 
-          <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="isSaving || isDuplicating" @click="handleSaveAndDuplicate">
+          <Button type="button" class="rounded-xl bg-primary text-primary-foreground hover:bg-gold-dark font-semibold shadow-warm-sm cursor-pointer" :disabled="isSaving || isDuplicating || isReadingPhotos" @click="handleSaveAndDuplicate">
             Salvar e duplicar
           </Button>
         </DialogFooter>
@@ -204,7 +231,7 @@
   const currentProductId = computed<number | null>( () => parsedRouteId.value.id );
   const isInvalidProductId = computed<boolean>( () => parsedRouteId.value.isInvalid );
 
-  const { availableCategories, availableTags, availableAttributes, form, isEditMode, isLoading, isSaving, isDuplicating, loadError, notFound, loadedProduct, isSlugManual, slugAvailability, validationErrors, canSaveDraft, isDirty, effectiveStock, effectivePriceRangeCents, normalizedSlug, leaveDialogOpen, duplicateDialogOpen, reload, setSlugManual, regenerateSlug, syncVariantMatrix, setTrackStock, applyPriceToAllVariants, applyStockToAllVariants, setAllVariantsActive, moveAttributeFromFilterToVariant, saveCurrentStatus, requestDuplicate, cancelDuplicate, duplicateSavedVersion, saveAndDuplicate, cancelLeave, confirmLeaveWithoutSaving, saveAndLeave } = useProductEditor( currentProductId, isInvalidProductId );
+  const { availableCategories, availableTags, availableAttributes, form, isEditMode, isLoading, isSaving, isDuplicating, isReadingPhotos, imageUploadProgress, hasUnconfirmedSave, confirmDialog, acceptConfirmDialog, cancelConfirmDialog, loadError, notFound, loadedProduct, isSlugManual, slugAvailability, validationErrors, canSaveDraft, isDirty, effectiveStock, effectivePriceRangeCents, normalizedSlug, leaveDialogOpen, duplicateDialogOpen, reload, setPhotoReading, setSlugManual, regenerateSlug, syncVariantMatrix, setTrackStock, applyPriceToAllVariants, applyStockToAllVariants, setAllVariantsActive, moveAttributeFromFilterToVariant, saveCurrentStatus, requestDuplicate, cancelDuplicate, duplicateSavedVersion, saveAndDuplicate, cancelLeave, confirmLeaveWithoutSaving, saveAndLeave } = useProductEditor( currentProductId, isInvalidProductId );
 
   const coverImageUrl = computed<string>( () => {
     return getCoverImageUrl( { images: form.images } );
@@ -277,6 +304,12 @@
   const handleLeaveDialogOpenUpdate = ( open: boolean ) => {
     if ( !open && !isSaving.value && !isDuplicating.value ) {
       cancelLeave();
+    }
+  };
+
+  const handleConfirmDialogOpenUpdate = ( open: boolean ) => {
+    if ( !open ) {
+      cancelConfirmDialog();
     }
   };
 

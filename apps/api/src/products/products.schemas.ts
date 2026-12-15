@@ -1,5 +1,7 @@
-import { normalizeBasicSearchText, PRODUCT_BULK_PRICE_MODES, PRODUCT_BULK_PROMOTION_MODES, PRODUCT_BULK_STOCK_MODES, PRODUCT_LONG_DESCRIPTION_MAX_LENGTH, PRODUCT_MAX_PRICE_CENTS, PRODUCT_NAME_MAX_LENGTH, PRODUCT_SEO_DESCRIPTION_MAX_LENGTH, PRODUCT_SEO_TITLE_MAX_LENGTH, PRODUCT_SHORT_DESCRIPTION_MAX_LENGTH, PRODUCT_SLUG_MAX_LENGTH, PRODUCT_SLUG_REGEX, PRODUCT_SORT_COLUMNS, PRODUCT_SORT_DIRECTIONS, PRODUCT_STATUSES, PRODUCT_STOCK_STATUSES, PRODUCT_VARIANT_NAME_MAX_LENGTH } from '@sagrada-familia/contracts';
+import { normalizeBasicSearchText, PRODUCT_BULK_PRICE_MODES, PRODUCT_BULK_PROMOTION_MODES, PRODUCT_BULK_STOCK_MODES, PRODUCT_IMAGE_ALT_MAX_LENGTH, PRODUCT_IMAGE_FILE_SLUG_MAX_LENGTH, PRODUCT_IMAGE_MAX_PER_VARIANT_COUNT, PRODUCT_IMAGE_MAX_SHARED_COUNT, PRODUCT_LONG_DESCRIPTION_MAX_LENGTH, PRODUCT_MAX_PRICE_CENTS, PRODUCT_NAME_MAX_LENGTH, PRODUCT_SEO_DESCRIPTION_MAX_LENGTH, PRODUCT_SEO_TITLE_MAX_LENGTH, PRODUCT_SHORT_DESCRIPTION_MAX_LENGTH, PRODUCT_SLUG_MAX_LENGTH, PRODUCT_SLUG_REGEX, PRODUCT_SORT_COLUMNS, PRODUCT_SORT_DIRECTIONS, PRODUCT_STATUSES, PRODUCT_STOCK_STATUSES, PRODUCT_VARIANT_NAME_MAX_LENGTH } from '@sagrada-familia/contracts';
 import { z } from 'zod';
+import { imageWidthsSchema } from '../media/media.schemas.js';
+import { ORIGINAL_KEY_REGEX, STORAGE_PREFIX_REGEX } from '../media/storage-keys.js';
 
 export const positiveIntIdSchema = z.coerce.number().int().positive();
 
@@ -191,8 +193,26 @@ const productAttributeValueInputSchema = z.object( {
   booleanValue: z.boolean().nullable().optional()
 } );
 
+const CLIENT_KEY_MAX_LENGTH = 80;
+
+const clientKeySchema = z.string().trim().min( 1 ).max( CLIENT_KEY_MAX_LENGTH );
+
+const productImageInputSchema = z.object( {
+  id: z.number().int().positive().optional(),
+  variantId: z.number().int().positive().nullable().optional(),
+  variantClientKey: clientKeySchema.nullable().optional(),
+  storagePrefix: z.string().regex( STORAGE_PREFIX_REGEX ),
+  originalKey: z.string().regex( ORIGINAL_KEY_REGEX ).optional(),
+  fileSlug: z.string().trim().min( 1 ).max( PRODUCT_IMAGE_FILE_SLUG_MAX_LENGTH ),
+  isFileSlugManual: z.boolean(),
+  alt: z.string().trim().max( PRODUCT_IMAGE_ALT_MAX_LENGTH ),
+  isAltManual: z.boolean(),
+  widths: imageWidthsSchema
+} );
+
 const productVariantInputSchema = z.object( {
   id: z.number().int().positive().optional(),
+  clientKey: clientKeySchema.optional(),
   name: z
     .string()
     .trim()
@@ -206,6 +226,70 @@ const productVariantInputSchema = z.object( {
   attributeId: z.number().int().positive(),
   optionValue: z.string().trim().min( 1, 'Variant option value is required' )
 } );
+
+type ProductImageInputRecord = z.infer<typeof productImageInputSchema>;
+
+function addProductImageIssues(
+  images: readonly ProductImageInputRecord[],
+  variants: { clientKeys: ReadonlySet<string>; ids: ReadonlySet<number> },
+  ctx: z.RefinementCtx
+): void {
+  const seenImageIds = new Set<number>();
+  const seenStoragePrefixes = new Set<string>();
+  const seenOriginalKeys = new Set<string>();
+
+  for ( const [ index, image ] of images.entries() ) {
+    if ( image.id !== undefined ) {
+      if ( seenImageIds.has( image.id ) ) {
+        ctx.addIssue( { code: 'custom', path: [ 'images', index, 'id' ], message: `Duplicate image id: ${ image.id }` } );
+      }
+      seenImageIds.add( image.id );
+    } else if ( image.originalKey === undefined ) {
+      ctx.addIssue( { code: 'custom', path: [ 'images', index, 'originalKey' ], message: 'New images require an original file key' } );
+    }
+
+    if ( image.variantClientKey && !variants.clientKeys.has( image.variantClientKey ) ) {
+      ctx.addIssue( { code: 'custom', path: [ 'images', index, 'variantClientKey' ], message: `Unknown variant client key: ${ image.variantClientKey }` } );
+    }
+    if ( image.variantId && !variants.ids.has( image.variantId ) ) {
+      ctx.addIssue( { code: 'custom', path: [ 'images', index, 'variantId' ], message: `Unknown variant id: ${ image.variantId }` } );
+    }
+
+    if ( seenStoragePrefixes.has( image.storagePrefix ) ) {
+      ctx.addIssue( { code: 'custom', path: [ 'images', index, 'storagePrefix' ], message: 'Duplicate image storage prefix' } );
+    }
+    seenStoragePrefixes.add( image.storagePrefix );
+
+    if ( image.originalKey !== undefined ) {
+      if ( seenOriginalKeys.has( image.originalKey ) ) {
+        ctx.addIssue( { code: 'custom', path: [ 'images', index, 'originalKey' ], message: 'Duplicate image original key' } );
+      }
+      seenOriginalKeys.add( image.originalKey );
+    }
+  }
+}
+
+// Without variations every photo belongs to the shared gallery, whatever variant reference it carries.
+function addProductImageLimitIssues( images: readonly ProductImageInputRecord[], hasVariants: boolean, ctx: z.RefinementCtx ): void {
+  let sharedCount = 0;
+  const countByVariant = new Map<string | number, number>();
+
+  for ( const image of images ) {
+    const variantReference = hasVariants ? ( image.variantClientKey ?? image.variantId ?? null ) : null;
+    if ( variantReference === null ) {
+      sharedCount += 1;
+    } else {
+      countByVariant.set( variantReference, ( countByVariant.get( variantReference ) ?? 0 ) + 1 );
+    }
+  }
+
+  if ( sharedCount > PRODUCT_IMAGE_MAX_SHARED_COUNT ) {
+    ctx.addIssue( { code: 'custom', path: [ 'images' ], message: `The product gallery accepts at most ${ PRODUCT_IMAGE_MAX_SHARED_COUNT } images` } );
+  }
+  if ( [ ...countByVariant.values() ].some( ( count ) => count > PRODUCT_IMAGE_MAX_PER_VARIANT_COUNT ) ) {
+    ctx.addIssue( { code: 'custom', path: [ 'images' ], message: `Each variation accepts at most ${ PRODUCT_IMAGE_MAX_PER_VARIANT_COUNT } images` } );
+  }
+}
 
 export const saveProductSchema = z
   .object( {
@@ -228,13 +312,22 @@ export const saveProductSchema = z
     categories: z.array( productCategoryInputSchema ),
     tagIds: positiveIntArraySchema.transform( ( ids ) => Array.from( new Set( ids ) ) ),
     attributeValues: z.array( productAttributeValueInputSchema ),
-    variants: z.array( productVariantInputSchema )
+    variants: z.array( productVariantInputSchema ),
+    images: z.array( productImageInputSchema ).optional()
   } )
   .transform( ( data ) => ( {
     ...data,
     variants: data.hasVariants ? data.variants : []
   } ) )
   .superRefine( ( data, ctx ) => {
+    // `variants` is already empty when variations are off, so any variant reference is then rejected.
+    const variantReferences = {
+      clientKeys: new Set( data.variants.flatMap( ( variant ) => ( variant.clientKey ? [ variant.clientKey ] : [] ) ) ),
+      ids: new Set( data.variants.flatMap( ( variant ) => ( variant.id ? [ variant.id ] : [] ) ) )
+    };
+    addProductImageIssues( data.images ?? [], variantReferences, ctx );
+    addProductImageLimitIssues( data.images ?? [], data.hasVariants, ctx );
+
     if ( data.slug !== null ) {
       if ( data.slug.length > PRODUCT_SLUG_MAX_LENGTH ) {
         ctx.addIssue( { code: 'custom', path: [ 'slug' ], message: `Slug must be at most ${ PRODUCT_SLUG_MAX_LENGTH } characters` } );
@@ -302,8 +395,16 @@ export const saveProductSchema = z
 
     const seenOptionValues = new Set<string>();
     const seenVariantIds = new Set<number>();
+    const seenVariantClientKeys = new Set<string>();
 
     for ( const [ index, variant ] of data.variants.entries() ) {
+      if ( variant.clientKey !== undefined ) {
+        if ( seenVariantClientKeys.has( variant.clientKey ) ) {
+          ctx.addIssue( { code: 'custom', path: [ 'variants', index, 'clientKey' ], message: `Duplicate variant client key: ${ variant.clientKey }` } );
+        }
+        seenVariantClientKeys.add( variant.clientKey );
+      }
+
       if ( variant.id !== undefined ) {
         if ( seenVariantIds.has( variant.id ) ) {
           ctx.addIssue( { code: 'custom', path: [ 'variants', index, 'id' ], message: `Duplicate variant id: ${ variant.id }` } );

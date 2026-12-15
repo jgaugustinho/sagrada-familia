@@ -15,9 +15,9 @@
         {{ String( rank ).padStart( 2, '0' ) }}
       </span>
 
-      <img class="w-full h-full object-cover transition-all duration-500 ease-out motion-reduce:transition-none group-hover:opacity-0 group-hover:scale-[1.04] motion-reduce:group-hover:scale-100" loading="lazy" :src="product.imageUrl" :alt="product.imageAlt" />
+      <img class="w-full h-full object-cover transition-all duration-500 ease-out motion-reduce:transition-none group-hover:opacity-0 group-hover:scale-[1.04] motion-reduce:group-hover:scale-100" loading="lazy" :src="primaryImage.src" :srcset="primaryImage.srcset" :sizes="primaryImage.sizes" :alt="product.imageAlt" />
 
-      <img class="absolute inset-0 w-full h-full object-cover opacity-0 scale-100 transition-all duration-500 ease-out motion-reduce:transition-none group-hover:opacity-100 group-hover:scale-[1.04] motion-reduce:group-hover:scale-100" loading="lazy" aria-hidden="true" alt="" :src="product.hoverImageUrl" />
+      <img class="absolute inset-0 w-full h-full object-cover opacity-0 scale-100 transition-all duration-500 ease-out motion-reduce:transition-none group-hover:opacity-100 group-hover:scale-[1.04] motion-reduce:group-hover:scale-100" loading="lazy" aria-hidden="true" alt="" :src="hoverImage.src" :srcset="hoverImage.srcset" :sizes="hoverImage.sizes" />
     </NuxtLink>
 
     <div class="flex flex-col flex-1 pt-3 px-1 pb-1">
@@ -59,7 +59,9 @@
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
   import { useCartPreview } from '@/composables/useCartPreview';
-  import { formatCurrency, getDiscountPercentage, getInstallmentPrice, getPixPrice, type Product } from '@/data/products';
+  import { formatCurrency, getDiscountPercentage, getInstallmentPrice, getPixPrice, resolveProductImageSources, type Product } from '@/data/products';
+
+  const CARD_IMAGE_SIZES = '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 320px';
 
   const props = withDefaults( defineProps<{
     product: Product;
@@ -73,6 +75,14 @@
   const { addToCart } = useCartPreview();
   const isAdded = ref( false );
   let addedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const primaryImage = computed( () => {
+    return resolveProductImageSources( props.product.imageUrl, props.product.imageVariants, CARD_IMAGE_SIZES );
+  } );
+
+  const hoverImage = computed( () => {
+    return resolveProductImageSources( props.product.hoverImageUrl, props.product.hoverImageVariants, CARD_IMAGE_SIZES );
+  } );
 
   const discountPercentage = computed( () => {
     return getDiscountPercentage( props.product.price, props.product.originalPrice );

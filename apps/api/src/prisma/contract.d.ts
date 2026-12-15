@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'33cc50f8760632bc28190ae3971d2ac824fcb9c0fb06f36067c14d599aa1a117'>;
+  StorageHashBase<'27510933a110d3f7706145a78715fc120b754a1afeff4bfd27ee863675990285'>;
 export type ExecutionHash =
   ExecutionHashBase<'ce5208cf88d08903cdf0bbbde260018e51f4c3ecd0676f28e20b1bca93b5b763'>;
 export type ProfileHash =
@@ -419,12 +419,16 @@ export namespace Models {
   };
   export type public_ProductImage = {
     alt: FieldOutputTypes['public']['ProductImage']['alt'];
-    backgroundRemoved: FieldOutputTypes['public']['ProductImage']['backgroundRemoved'];
+    fileSlug: FieldOutputTypes['public']['ProductImage']['fileSlug'];
     id: FieldOutputTypes['public']['ProductImage']['id'];
+    isAltManual: FieldOutputTypes['public']['ProductImage']['isAltManual'];
+    isFileSlugManual: FieldOutputTypes['public']['ProductImage']['isFileSlugManual'];
+    originalKey: FieldOutputTypes['public']['ProductImage']['originalKey'];
     position: FieldOutputTypes['public']['ProductImage']['position'];
     productId: FieldOutputTypes['public']['ProductImage']['productId'];
-    url: FieldOutputTypes['public']['ProductImage']['url'];
+    storagePrefix: FieldOutputTypes['public']['ProductImage']['storagePrefix'];
     variantId: FieldOutputTypes['public']['ProductImage']['variantId'];
+    widths: FieldOutputTypes['public']['ProductImage']['widths'];
     product: public_Product;
     variant: public_ProductVariant | null;
     readonly [RelationKeys]?: 'product' | 'variant';
@@ -964,14 +968,10 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
-                readonly backgroundRemoved: {
-                  readonly dataType: 'pg/bool';
-                  readonly codecId: 'pg/bool@1';
+                readonly fileSlug: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
                   readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
-                  };
                   readonly many: false;
                 };
                 readonly id: {
@@ -982,6 +982,32 @@ type ContractBase = Omit<
                     readonly kind: 'function';
                     readonly expression: 'autoincrement()';
                   };
+                  readonly many: false;
+                };
+                readonly isAltManual: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                  readonly many: false;
+                };
+                readonly isFileSlugManual: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                  readonly many: false;
+                };
+                readonly originalKey: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
                   readonly many: false;
                 };
                 readonly position: {
@@ -1000,7 +1026,7 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
-                readonly url: {
+                readonly storagePrefix: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
@@ -1012,9 +1038,18 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly widths: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: { readonly elementNullable: false };
+                };
               };
               primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [];
+              uniques: readonly [
+                { readonly columns: readonly ['originalKey'] },
+                { readonly columns: readonly ['storagePrefix'] },
+              ];
               indexes: readonly [
                 {
                   readonly name: 'ProductImage_productId_idx_5858600a';
@@ -2018,13 +2053,25 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-              readonly backgroundRemoved: {
+              readonly fileSlug: {
                 readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly isAltManual: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly isFileSlugManual: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly originalKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly position: {
                 readonly nullable: false;
@@ -2034,13 +2081,18 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
-              readonly url: {
+              readonly storagePrefix: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly variantId: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly widths: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+                readonly many: { readonly elementNullable: false };
               };
             };
             readonly relations: {
@@ -2074,12 +2126,16 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly alt: { readonly column: 'alt' };
-                readonly backgroundRemoved: { readonly column: 'backgroundRemoved' };
+                readonly fileSlug: { readonly column: 'fileSlug' };
                 readonly id: { readonly column: 'id' };
+                readonly isAltManual: { readonly column: 'isAltManual' };
+                readonly isFileSlugManual: { readonly column: 'isFileSlugManual' };
+                readonly originalKey: { readonly column: 'originalKey' };
                 readonly position: { readonly column: 'position' };
                 readonly productId: { readonly column: 'productId' };
-                readonly url: { readonly column: 'url' };
+                readonly storagePrefix: { readonly column: 'storagePrefix' };
                 readonly variantId: { readonly column: 'variantId' };
+                readonly widths: { readonly column: 'widths' };
               };
             };
           };

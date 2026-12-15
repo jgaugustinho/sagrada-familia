@@ -1,3 +1,4 @@
+import { buildProductImageSrcSet, pickDefaultProductImageUrl, type ProductImageVariantDto } from '@sagrada-familia/contracts';
 import { allDevotionOptions, catalogCategories, DUMMY_HOVER_IMAGE, DUMMY_PRIMARY_IMAGE, getCategoryBySlug, getCategoryMedia } from '@/data/categories';
 
 export { DUMMY_HOVER_IMAGE, DUMMY_PRIMARY_IMAGE };
@@ -13,6 +14,8 @@ export interface Product {
   imageUrl: string;
   hoverImageUrl: string;
   imageAlt: string;
+  imageVariants?: ProductImageVariantDto[];
+  hoverImageVariants?: ProductImageVariantDto[];
 }
 
 export type HomeSectionTag = 'best-seller' | 'seasonal' | 'special-offer' | 'new-arrival';
@@ -109,6 +112,29 @@ export const getDiscountPercentage = ( price: number, originalPrice?: number ): 
   }
 
   return Math.round( ( ( originalPrice - price ) / originalPrice ) * 100 );
+};
+
+export interface ProductImageSources {
+  src: string;
+  srcset?: string;
+  sizes?: string;
+}
+
+// Static catalog items have no variants yet; they keep a single `src` until the store reads from the API.
+export const resolveProductImageSources = (
+  fallbackUrl: string,
+  variants: readonly ProductImageVariantDto[] | undefined,
+  sizes: string
+): ProductImageSources => {
+  if ( !variants || variants.length === 0 ) {
+    return { src: fallbackUrl };
+  }
+
+  return {
+    src: pickDefaultProductImageUrl( variants ),
+    srcset: buildProductImageSrcSet( variants ),
+    sizes
+  };
 };
 
 const devotionLabelBySlug = new Map( allDevotionOptions.map( ( opt ) => [ opt.slug, opt.label ] ) );
