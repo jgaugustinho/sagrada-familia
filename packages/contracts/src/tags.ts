@@ -3,9 +3,7 @@ export const TAG_NAME_MAX_LENGTH = 60;
 export const TAG_SLUG_MAX_LENGTH = 80;
 export const TAG_ALIAS_MAX_LENGTH = 60;
 export const TAG_ALIASES_MAX_COUNT = 10;
-export const TAG_SEO_TITLE_RECOMMENDED_LENGTH = 60;
 export const TAG_SEO_TITLE_MAX_LENGTH = 160;
-export const TAG_SEO_DESCRIPTION_RECOMMENDED_LENGTH = 160;
 export const TAG_SEO_DESCRIPTION_MAX_LENGTH = 320;
 export const TAG_SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 

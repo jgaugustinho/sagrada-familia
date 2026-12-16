@@ -61,11 +61,11 @@
       <div class="space-y-1.5">
         <div class="flex items-center justify-between gap-2">
           <Label for="tag-seo-title" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            Título SEO (seoTitle)
+            Título SEO
           </Label>
 
           <span class="text-[11px] tabular-nums" :class="titleCounterClass">
-            {{ seoTitle.trim().length > 0 ? `${ seoTitle.trim().length }/${ TAG_SEO_TITLE_RECOMMENDED_LENGTH }` : `Automático (${ effectiveTitle.length }/${ TAG_SEO_TITLE_RECOMMENDED_LENGTH })` }}
+            {{ seoTitle.trim().length > 0 ? `${ seoTitle.trim().length }/${ SEO_TITLE_RECOMMENDED_MAX_LENGTH }` : `Automático (${ effectiveTitle.length }/${ SEO_TITLE_RECOMMENDED_MAX_LENGTH })` }}
           </span>
         </div>
 
@@ -80,11 +80,11 @@
       <div class="space-y-1.5">
         <div class="flex items-center justify-between gap-2">
           <Label for="tag-seo-description" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            Descrição SEO (seoDescription)
+            Descrição SEO
           </Label>
 
           <span class="text-[11px] tabular-nums" :class="descriptionCounterClass">
-            {{ seoDescription.trim().length > 0 ? `${ seoDescription.trim().length }/${ TAG_SEO_DESCRIPTION_RECOMMENDED_LENGTH }` : `Automático (${ effectiveDescription.length }/${ TAG_SEO_DESCRIPTION_RECOMMENDED_LENGTH })` }}
+            {{ seoDescription.trim().length > 0 ? `${ seoDescription.trim().length }/${ SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH }` : `Automático (${ effectiveDescription.length }/${ SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH })` }}
           </span>
         </div>
 
@@ -101,7 +101,7 @@
 <script setup lang="ts">
   import { computed } from 'vue';
   import { ChevronDown, Globe, MoreVertical } from '@lucide/vue';
-  import { TAG_SEO_DESCRIPTION_MAX_LENGTH, TAG_SEO_DESCRIPTION_RECOMMENDED_LENGTH, TAG_SEO_TITLE_MAX_LENGTH, TAG_SEO_TITLE_RECOMMENDED_LENGTH, type TagGroup } from '@sagrada-familia/contracts';
+  import { SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH, SEO_DESCRIPTION_RECOMMENDED_MIN_LENGTH, SEO_TITLE_RECOMMENDED_MAX_LENGTH, SEO_TITLE_RECOMMENDED_MIN_LENGTH, TAG_SEO_DESCRIPTION_MAX_LENGTH, TAG_SEO_TITLE_MAX_LENGTH, type TagGroup } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Input } from '@sagrada-familia/ui/input';
   import { Label } from '@sagrada-familia/ui/label';
@@ -162,7 +162,7 @@
   } );
 
   const titleProgressWidth = computed<string>( () => {
-    return `${ Math.min( 100, Math.round( ( effectiveTitle.value.length / TAG_SEO_TITLE_RECOMMENDED_LENGTH ) * 100 ) ) }%`;
+    return `${ Math.min( 100, Math.round( ( effectiveTitle.value.length / SEO_TITLE_RECOMMENDED_MAX_LENGTH ) * 100 ) ) }%`;
   } );
 
   const titleMeterClass = computed<string>( () => {
@@ -170,10 +170,10 @@
     if ( len === 0 ) {
       return 'bg-gold-light/30';
     }
-    if ( len < 25 ) {
+    if ( len < SEO_TITLE_RECOMMENDED_MIN_LENGTH ) {
       return 'bg-amber-500';
     }
-    if ( len <= TAG_SEO_TITLE_RECOMMENDED_LENGTH ) {
+    if ( len <= SEO_TITLE_RECOMMENDED_MAX_LENGTH ) {
       return 'bg-emerald-600';
     }
     return 'bg-destructive';
@@ -184,17 +184,17 @@
     if ( len === 0 ) {
       return 'text-muted-foreground';
     }
-    if ( len < 25 ) {
+    if ( len < SEO_TITLE_RECOMMENDED_MIN_LENGTH ) {
       return 'text-amber-700 font-medium';
     }
-    if ( len <= TAG_SEO_TITLE_RECOMMENDED_LENGTH ) {
+    if ( len <= SEO_TITLE_RECOMMENDED_MAX_LENGTH ) {
       return 'text-emerald-700 font-medium';
     }
     return 'text-destructive font-semibold';
   } );
 
   const descriptionProgressWidth = computed<string>( () => {
-    return `${ Math.min( 100, Math.round( ( effectiveDescription.value.length / TAG_SEO_DESCRIPTION_RECOMMENDED_LENGTH ) * 100 ) ) }%`;
+    return `${ Math.min( 100, Math.round( ( effectiveDescription.value.length / SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH ) * 100 ) ) }%`;
   } );
 
   const descriptionMeterClass = computed<string>( () => {
@@ -202,10 +202,10 @@
     if ( len === 0 ) {
       return 'bg-gold-light/30';
     }
-    if ( len < 60 ) {
+    if ( len < SEO_DESCRIPTION_RECOMMENDED_MIN_LENGTH ) {
       return 'bg-amber-500';
     }
-    if ( len <= TAG_SEO_DESCRIPTION_RECOMMENDED_LENGTH ) {
+    if ( len <= SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH ) {
       return 'bg-emerald-600';
     }
     return 'bg-destructive';
@@ -216,10 +216,10 @@
     if ( len === 0 ) {
       return 'text-muted-foreground';
     }
-    if ( len < 60 ) {
+    if ( len < SEO_DESCRIPTION_RECOMMENDED_MIN_LENGTH ) {
       return 'text-amber-700 font-medium';
     }
-    if ( len <= TAG_SEO_DESCRIPTION_RECOMMENDED_LENGTH ) {
+    if ( len <= SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH ) {
       return 'text-emerald-700 font-medium';
     }
     return 'text-destructive font-semibold';

@@ -61,11 +61,11 @@
       <div class="space-y-1.5">
         <div class="flex items-center justify-between gap-2">
           <Label for="category-seo-title" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            Título SEO (seoTitle)
+            Título SEO
           </Label>
 
           <span class="text-[11px] tabular-nums" :class="titleCounterClass">
-            {{ seoTitle.trim().length > 0 ? `${ seoTitle.trim().length }/${ CATEGORY_SEO_TITLE_RECOMMENDED_LENGTH }` : `Automático (${ effectiveTitle.length }/${ CATEGORY_SEO_TITLE_RECOMMENDED_LENGTH })` }}
+            {{ seoTitle.trim().length > 0 ? `${ seoTitle.trim().length }/${ SEO_TITLE_RECOMMENDED_MAX_LENGTH }` : `Automático (${ effectiveTitle.length }/${ SEO_TITLE_RECOMMENDED_MAX_LENGTH })` }}
           </span>
         </div>
 
@@ -80,11 +80,11 @@
       <div class="space-y-1.5">
         <div class="flex items-center justify-between gap-2">
           <Label for="category-seo-description" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            Descrição SEO (seoDescription)
+            Descrição SEO
           </Label>
 
           <span class="text-[11px] tabular-nums" :class="descriptionCounterClass">
-            {{ seoDescription.trim().length > 0 ? `${ seoDescription.trim().length }/${ CATEGORY_SEO_DESCRIPTION_RECOMMENDED_LENGTH }` : `Automático (${ effectiveDescription.length }/${ CATEGORY_SEO_DESCRIPTION_RECOMMENDED_LENGTH })` }}
+            {{ seoDescription.trim().length > 0 ? `${ seoDescription.trim().length }/${ SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH }` : `Automático (${ effectiveDescription.length }/${ SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH })` }}
           </span>
         </div>
 
@@ -106,7 +106,7 @@
   import { Label } from '@sagrada-familia/ui/label';
   import { Textarea } from '@/components/ui/textarea';
   import { usePersistedState } from '@/composables/usePersistedState';
-  import { CATEGORY_SEO_DESCRIPTION_RECOMMENDED_LENGTH, CATEGORY_SEO_TITLE_RECOMMENDED_LENGTH } from '@sagrada-familia/contracts';
+  import { SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH, SEO_DESCRIPTION_RECOMMENDED_MIN_LENGTH, SEO_TITLE_RECOMMENDED_MAX_LENGTH, SEO_TITLE_RECOMMENDED_MIN_LENGTH } from '@sagrada-familia/contracts';
 
   const props = defineProps<{
     fallbackName: string;
@@ -170,7 +170,7 @@
   } );
 
   const titleProgressWidth = computed<string>( () => {
-    return `${ Math.min( 100, Math.round( ( effectiveTitle.value.length / CATEGORY_SEO_TITLE_RECOMMENDED_LENGTH ) * 100 ) ) }%`;
+    return `${ Math.min( 100, Math.round( ( effectiveTitle.value.length / SEO_TITLE_RECOMMENDED_MAX_LENGTH ) * 100 ) ) }%`;
   } );
 
   const titleMeterClass = computed<string>( () => {
@@ -178,10 +178,10 @@
     if ( len === 0 ) {
       return 'bg-gold-light/30';
     }
-    if ( len < 25 ) {
+    if ( len < SEO_TITLE_RECOMMENDED_MIN_LENGTH ) {
       return 'bg-amber-500';
     }
-    if ( len <= CATEGORY_SEO_TITLE_RECOMMENDED_LENGTH ) {
+    if ( len <= SEO_TITLE_RECOMMENDED_MAX_LENGTH ) {
       return 'bg-emerald-600';
     }
     return 'bg-destructive';
@@ -192,17 +192,17 @@
     if ( len === 0 ) {
       return 'text-muted-foreground';
     }
-    if ( len < 25 ) {
+    if ( len < SEO_TITLE_RECOMMENDED_MIN_LENGTH ) {
       return 'text-amber-700 font-medium';
     }
-    if ( len <= CATEGORY_SEO_TITLE_RECOMMENDED_LENGTH ) {
+    if ( len <= SEO_TITLE_RECOMMENDED_MAX_LENGTH ) {
       return 'text-emerald-700 font-medium';
     }
     return 'text-destructive font-semibold';
   } );
 
   const descriptionProgressWidth = computed<string>( () => {
-    return `${ Math.min( 100, Math.round( ( effectiveDescription.value.length / CATEGORY_SEO_DESCRIPTION_RECOMMENDED_LENGTH ) * 100 ) ) }%`;
+    return `${ Math.min( 100, Math.round( ( effectiveDescription.value.length / SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH ) * 100 ) ) }%`;
   } );
 
   const descriptionMeterClass = computed<string>( () => {
@@ -210,10 +210,10 @@
     if ( len === 0 ) {
       return 'bg-gold-light/30';
     }
-    if ( len < 60 ) {
+    if ( len < SEO_DESCRIPTION_RECOMMENDED_MIN_LENGTH ) {
       return 'bg-amber-500';
     }
-    if ( len <= CATEGORY_SEO_DESCRIPTION_RECOMMENDED_LENGTH ) {
+    if ( len <= SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH ) {
       return 'bg-emerald-600';
     }
     return 'bg-destructive';
@@ -224,10 +224,10 @@
     if ( len === 0 ) {
       return 'text-muted-foreground';
     }
-    if ( len < 60 ) {
+    if ( len < SEO_DESCRIPTION_RECOMMENDED_MIN_LENGTH ) {
       return 'text-amber-700 font-medium';
     }
-    if ( len <= CATEGORY_SEO_DESCRIPTION_RECOMMENDED_LENGTH ) {
+    if ( len <= SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH ) {
       return 'text-emerald-700 font-medium';
     }
     return 'text-destructive font-semibold';
