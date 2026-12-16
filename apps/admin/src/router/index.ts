@@ -8,6 +8,7 @@ import LoginView from '@/views/LoginView.vue';
 import ModulePlaceholderView from '@/views/ModulePlaceholderView.vue';
 import ProductEditorView from '@/views/ProductEditorView.vue';
 import ProductListView from '@/views/ProductListView.vue';
+import SettingsView from '@/views/SettingsView.vue';
 import TagsView from '@/views/TagsView.vue';
 
 declare module 'vue-router' {
@@ -125,8 +126,7 @@ const router = createRouter( {
         {
           path: 'configuracoes',
           name: 'settings',
-          component: ModulePlaceholderView,
-          props: { moduleKey: 'settings' },
+          component: SettingsView,
           meta: { title: 'Configurações', section: 'Gestão' }
         }
       ]

@@ -61,7 +61,7 @@
 <script setup lang="ts">
   import type { Component } from 'vue';
   import { computed } from 'vue';
-  import { ArrowLeft, BarChart3, CheckCircle2, Settings, ShoppingBag, TicketPercent, Users } from '@lucide/vue';
+  import { ArrowLeft, BarChart3, CheckCircle2, ShoppingBag, TicketPercent, Users } from '@lucide/vue';
   import { RouterLink } from 'vue-router';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
@@ -76,7 +76,7 @@
 
   const config = computed( () => modulePlaceholders[ props.moduleKey ] );
 
-  type AdminModuleKey = 'orders' | 'clients' | 'coupons' | 'reports' | 'settings';
+  type AdminModuleKey = 'orders' | 'clients' | 'coupons' | 'reports';
 
   interface ModulePlaceholderConfig {
     key: AdminModuleKey;
@@ -154,22 +154,6 @@
         'Desempenho detalhado por categoria, subcategoria e devoção',
         'Análise de giro de estoque, ruptura e reposição de peças',
         'Filtros customizados por data e exportação de dados'
-      ]
-    },
-    settings: {
-      key: 'settings',
-      section: 'Gestão',
-      eyebrow: 'PREFERÊNCIAS DO PAINEL',
-      title: 'Configurações',
-      subtitle: 'Preferências operacionais de estoque, alertas e parâmetros gerais da loja.',
-      icon: Settings,
-      statusLabel: 'Em desenvolvimento',
-      summary: 'Central de configurações administrativas para ajustar regras de controle de estoque, visibilidade de alertas e preferências futuras da operação.',
-      plannedFeatures: [
-        'Ativar ou desativar o gerenciamento automático de estoque',
-        'Exibir ou ocultar avisos de estoque baixo na loja e no painel',
-        'Definição de limiar padrão para alertas de reposição',
-        'Parâmetros gerais da loja, frete e notificações administrativas'
       ]
     }
   };

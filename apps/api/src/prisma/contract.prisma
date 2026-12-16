@@ -29,6 +29,12 @@ model User {
   name     String
 }
 
+model AppSettings {
+  id           Int     @id @default(1)
+  openAiApiKey String?
+  openAiModel  String?
+}
+
 model Category {
   id             Int               @id @default(autoincrement())
   name           String

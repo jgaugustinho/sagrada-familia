@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'27510933a110d3f7706145a78715fc120b754a1afeff4bfd27ee863675990285'>;
+  StorageHashBase<'bfe98be8b65340b6b64de6bee45a40be20998a4e11c30454937df5fe25031269'>;
 export type ExecutionHash =
   ExecutionHashBase<'ce5208cf88d08903cdf0bbbde260018e51f4c3ecd0676f28e20b1bca93b5b763'>;
 export type ProfileHash =
@@ -348,6 +348,12 @@ export type StorageColumnInputTypes = ColumnTypesFromStorage<
 >;
 
 export namespace Models {
+  export type public_AppSettings = {
+    id: FieldOutputTypes['public']['AppSettings']['id'];
+    openAiApiKey: FieldOutputTypes['public']['AppSettings']['openAiApiKey'];
+    openAiModel: FieldOutputTypes['public']['AppSettings']['openAiModel'];
+    readonly [RelationKeys]?: never;
+  };
   export type public_Attribute = {
     id: FieldOutputTypes['public']['Attribute']['id'];
     isFilterable: FieldOutputTypes['public']['Attribute']['isFilterable'];
@@ -505,6 +511,7 @@ export namespace Models {
 
 export declare const models: {
   public: {
+    AppSettings: Models.public_AppSettings;
     Attribute: Models.public_Attribute;
     Category: Models.public_Category;
     Product: Models.public_Product;
@@ -539,6 +546,36 @@ type ContractBase = Omit<
         readonly kind: 'postgres-schema';
         readonly entries: {
           readonly table: {
+            readonly AppSettings: {
+              columns: {
+                readonly id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 1>;
+                  };
+                  readonly many: false;
+                };
+                readonly openAiApiKey: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly openAiModel: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
             readonly Attribute: {
               columns: {
                 readonly id: {
@@ -1582,6 +1619,10 @@ type ContractBase = Omit<
   readonly target: 'postgres';
   readonly targetFamily: 'sql';
   readonly roots: {
+    readonly AppSettings: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'AppSettings';
+    };
     readonly Attribute: { readonly namespace: 'public' & NamespaceId; readonly model: 'Attribute' };
     readonly Category: { readonly namespace: 'public' & NamespaceId; readonly model: 'Category' };
     readonly Product: { readonly namespace: 'public' & NamespaceId; readonly model: 'Product' };
@@ -1624,6 +1665,32 @@ type ContractBase = Omit<
     readonly namespaces: {
       readonly public: {
         readonly models: {
+          readonly AppSettings: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly openAiApiKey: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly openAiModel: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'AppSettings';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly openAiApiKey: { readonly column: 'openAiApiKey' };
+                readonly openAiModel: { readonly column: 'openAiModel' };
+              };
+            };
+          };
           readonly Attribute: {
             readonly fields: {
               readonly id: {

@@ -4,6 +4,10 @@
   "target": "postgres",
   "profileHash": "acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310",
   "roots": {
+    "AppSettings": {
+      "model": "AppSettings",
+      "namespace": "public"
+    },
     "Attribute": {
       "model": "Attribute",
       "namespace": "public"
@@ -118,6 +122,47 @@
           }
         },
         "models": {
+          "AppSettings": {
+            "fields": {
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "openAiApiKey": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "openAiModel": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "id": {
+                  "column": "id"
+                },
+                "openAiApiKey": {
+                  "column": "openAiApiKey"
+                },
+                "openAiModel": {
+                  "column": "openAiModel"
+                }
+              },
+              "namespaceId": "public",
+              "table": "AppSettings"
+            }
+          },
           "Attribute": {
             "fields": {
               "id": {
@@ -1602,6 +1647,37 @@
       "public": {
         "entries": {
           "table": {
+            "AppSettings": {
+              "columns": {
+                "id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 1
+                  },
+                  "nullable": false
+                },
+                "openAiApiKey": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "openAiModel": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
+            },
             "Attribute": {
               "checks": [
                 {
@@ -2919,7 +2995,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "27510933a110d3f7706145a78715fc120b754a1afeff4bfd27ee863675990285"
+    "storageHash": "bfe98be8b65340b6b64de6bee45a40be20998a4e11c30454937df5fe25031269"
   },
   "execution": {
     "executionHash": "ce5208cf88d08903cdf0bbbde260018e51f4c3ecd0676f28e20b1bca93b5b763",
