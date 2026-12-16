@@ -10,6 +10,7 @@ import { fetchCategoriesApi } from '@/lib/categories-api';
 import { applyAutoImageNames, computeEffectiveProductStock, getEffectivePriceRangeCents, getImagesNeedingCrop, getInactiveVariationImages, getSavableImages, getVariantDisplayName, mapFormStateToSavePayload, mapProductDetailToFormState, validateProductForm, type ProductEditorState, type ProductEditorVariant } from '@/lib/product-editor';
 import { cleanupStagedImages, ImageUploadError, isDefinitiveApiError, stagePendingImages, type StagedImages } from '@/lib/product-image-staging';
 import { createProductApi, duplicateProductApi, fetchProductByIdApi, updateProductApi } from '@/lib/products-api';
+import { getAiSettingsApi } from '@/lib/settings-api';
 import { fetchTagsApi } from '@/lib/tags-api';
 
 const PRODUCT_NOT_FOUND = Symbol( 'PRODUCT_NOT_FOUND' );
@@ -106,6 +107,7 @@ export const useProductEditor = (
   const availableCategories = ref<CategoryDto[]>( [] );
   const availableTags = ref<TagDto[]>( [] );
   const availableAttributes = ref<AttributeDto[]>( [] );
+  const isAiKeyMissing = ref<boolean>( false );
 
   const form = reactive<ProductEditorState>( buildEmptyState() );
   const isSlugManual = ref<boolean>( false );
@@ -206,16 +208,20 @@ export const useProductEditor = (
         } )
         : Promise.resolve( null );
 
-      const [ categories, tags, attributes, product ] = await Promise.all( [
+      const [ categories, tags, attributes, aiSettings, product ] = await Promise.all( [
         fetchCategoriesApi(),
         fetchTagsApi(),
         fetchAttributesApi(),
+        getAiSettingsApi().catch( () => null ),
         productPromise
       ] );
 
       if ( requestSeq !== loadRequestSeq ) {
         return;
       }
+
+      // A failed lookup (null) keeps the generator enabled: the API explains a missing key when generating.
+      isAiKeyMissing.value = aiSettings !== null && !aiSettings.apiKey?.trim();
 
       if ( product === PRODUCT_NOT_FOUND ) {
         notFound.value = true;
@@ -1016,6 +1022,7 @@ export const useProductEditor = (
     availableCategories,
     availableTags,
     availableAttributes,
+    isAiKeyMissing,
     form,
     isEditMode,
     isLoading,

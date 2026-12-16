@@ -32,6 +32,8 @@ export const PRODUCT_SHORT_DESCRIPTION_MAX_LENGTH = 500;
 export const PRODUCT_LONG_DESCRIPTION_MAX_LENGTH = 50_000;
 export const PRODUCT_SEO_TITLE_MAX_LENGTH = 160;
 export const PRODUCT_SEO_DESCRIPTION_MAX_LENGTH = 320;
+// Longer short descriptions are accepted, but get cut off in product cards.
+export const PRODUCT_SHORT_DESCRIPTION_RECOMMENDED_LENGTH = 240;
 export const PRODUCT_VARIANT_NAME_MAX_LENGTH = 120;
 export const PRODUCT_SKU_MAX_LENGTH = 64;
 export const PRODUCT_IMAGE_BREAKPOINTS = [ 200, 480, 900, 1400 ] as const;

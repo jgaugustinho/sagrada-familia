@@ -12,6 +12,8 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
+        <AiGeneratedBadge :on-dark-header="true" v-if="isAiGenerated" />
+
         <button type="button" class="text-xs font-semibold text-gold-bright hover:text-background transition-colors cursor-pointer" v-if="categories.length > 0" @click="clearAllCategories">
           Limpar
         </button>
@@ -118,6 +120,7 @@
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Card, CardContent, CardHeader, CardTitle } from '@sagrada-familia/ui/card';
   import { Checkbox } from '@sagrada-familia/ui/checkbox';
+  import AiGeneratedBadge from '@/components/products/editor/AiGeneratedBadge.vue';
   import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
   import { getPrimaryCategoryDisplayLabel } from '@/lib/product-editor';
 
@@ -125,6 +128,7 @@
     availableCategories: CategoryDto[];
     categories: ProductCategoryAssignmentDto[];
     error?: string;
+    isAiGenerated?: boolean;
   }>();
 
   const emit = defineEmits<{

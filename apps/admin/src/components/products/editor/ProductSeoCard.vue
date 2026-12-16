@@ -142,13 +142,17 @@
         <!-- Fields Column: Below on mobile/laptop, Left on widescreen (2xl) -->
         <div class="order-2 2xl:order-1 2xl:col-span-6 space-y-4 min-w-0">
           <div class="space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <Label for="product-seo-title" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                Título SEO (seoTitle)
-              </Label>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <Label for="product-seo-title" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Título SEO
+                </Label>
+
+                <AiGeneratedBadge v-if="aiGeneratedFields?.seoTitle" />
+              </div>
 
               <span class="text-[11px] tabular-nums" :class="titleCounterClass">
-                {{ seoTitle.trim().length > 0 ? `${ seoTitle.trim().length }/60` : `Automático (${ effectiveTitle.length }/60)` }}
+                {{ seoTitle.trim().length > 0 ? `${ seoTitle.trim().length }/${ SEO_TITLE_RECOMMENDED_MAX_LENGTH }` : `Automático (${ effectiveTitle.length }/${ SEO_TITLE_RECOMMENDED_MAX_LENGTH })` }}
               </span>
             </div>
 
@@ -160,13 +164,17 @@
           </div>
 
           <div class="space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <Label for="product-seo-description" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                Descrição SEO (seoDescription)
-              </Label>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <Label for="product-seo-description" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Descrição SEO
+                </Label>
+
+                <AiGeneratedBadge v-if="aiGeneratedFields?.seoDescription" />
+              </div>
 
               <span class="text-[11px] tabular-nums" :class="descriptionCounterClass">
-                {{ seoDescription.trim().length > 0 ? `${ seoDescription.trim().length }/160` : `Automático (${ effectiveDescription.length }/160)` }}
+                {{ seoDescription.trim().length > 0 ? `${ seoDescription.trim().length }/${ SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH }` : `Automático (${ effectiveDescription.length }/${ SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH })` }}
               </span>
             </div>
 
@@ -185,10 +193,12 @@
 <script setup lang="ts">
   import { computed } from 'vue';
   import { ChevronDown, Globe, Monitor, MoreVertical, Smartphone } from '@lucide/vue';
+  import { SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH, SEO_DESCRIPTION_RECOMMENDED_MIN_LENGTH, SEO_TITLE_RECOMMENDED_MAX_LENGTH, SEO_TITLE_RECOMMENDED_MIN_LENGTH, type AiGeneratedFieldFlags } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Card, CardContent } from '@sagrada-familia/ui/card';
   import { Input } from '@sagrada-familia/ui/input';
   import { Label } from '@sagrada-familia/ui/label';
+  import AiGeneratedBadge from '@/components/products/editor/AiGeneratedBadge.vue';
   import { Textarea } from '@/components/ui/textarea';
   import { usePersistedState } from '@/composables/usePersistedState';
   import { formatCurrencyCents } from '@/lib/products';
@@ -200,6 +210,7 @@
     coverImageUrl?: string;
     priceRange?: { minCents: number; maxCents: number; hasRange: boolean };
     effectiveStock?: number | null;
+    aiGeneratedFields?: Pick<AiGeneratedFieldFlags, 'seoTitle' | 'seoDescription'>;
   }>();
 
   const seoTitle = defineModel<string>( 'seoTitle', { required: true } );
@@ -248,17 +259,17 @@
     return parts.join( ' · ' );
   } );
 
-  const titleProgressWidth = computed( () => `${ Math.min( 100, Math.round( ( effectiveTitle.value.length / 60 ) * 100 ) ) }%` );
+  const titleProgressWidth = computed( () => `${ Math.min( 100, Math.round( ( effectiveTitle.value.length / SEO_TITLE_RECOMMENDED_MAX_LENGTH ) * 100 ) ) }%` );
 
   const titleMeterClass = computed( () => {
     const len = effectiveTitle.value.length;
     if ( len === 0 ) {
       return 'bg-gold-light/30';
     }
-    if ( len < 30 ) {
+    if ( len < SEO_TITLE_RECOMMENDED_MIN_LENGTH ) {
       return 'bg-amber-500';
     }
-    if ( len <= 60 ) {
+    if ( len <= SEO_TITLE_RECOMMENDED_MAX_LENGTH ) {
       return 'bg-emerald-600';
     }
     return 'bg-destructive';
@@ -269,26 +280,26 @@
     if ( len === 0 ) {
       return 'text-muted-foreground';
     }
-    if ( len < 30 ) {
+    if ( len < SEO_TITLE_RECOMMENDED_MIN_LENGTH ) {
       return 'text-amber-700 font-medium';
     }
-    if ( len <= 60 ) {
+    if ( len <= SEO_TITLE_RECOMMENDED_MAX_LENGTH ) {
       return 'text-emerald-700 font-medium';
     }
     return 'text-destructive font-semibold';
   } );
 
-  const descriptionProgressWidth = computed( () => `${ Math.min( 100, Math.round( ( effectiveDescription.value.length / 160 ) * 100 ) ) }%` );
+  const descriptionProgressWidth = computed( () => `${ Math.min( 100, Math.round( ( effectiveDescription.value.length / SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH ) * 100 ) ) }%` );
 
   const descriptionMeterClass = computed( () => {
     const len = effectiveDescription.value.length;
     if ( len === 0 ) {
       return 'bg-gold-light/30';
     }
-    if ( len < 70 ) {
+    if ( len < SEO_DESCRIPTION_RECOMMENDED_MIN_LENGTH ) {
       return 'bg-amber-500';
     }
-    if ( len <= 160 ) {
+    if ( len <= SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH ) {
       return 'bg-emerald-600';
     }
     return 'bg-destructive';
@@ -299,10 +310,10 @@
     if ( len === 0 ) {
       return 'text-muted-foreground';
     }
-    if ( len < 70 ) {
+    if ( len < SEO_DESCRIPTION_RECOMMENDED_MIN_LENGTH ) {
       return 'text-amber-700 font-medium';
     }
-    if ( len <= 160 ) {
+    if ( len <= SEO_DESCRIPTION_RECOMMENDED_MAX_LENGTH ) {
       return 'text-emerald-700 font-medium';
     }
     return 'text-destructive font-semibold';

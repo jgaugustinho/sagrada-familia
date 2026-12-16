@@ -11,21 +11,20 @@
         </CardTitle>
       </div>
 
-      <!-- Future AI Content & Classification Generator Placeholder -->
+      <!-- AI Content & Classification Generator -->
       <TooltipProvider :delay-duration="200">
         <Tooltip>
           <TooltipTrigger :as-child="true">
-            <Button type="button" variant="outline" size="sm" class="h-8 rounded-xl border-gold-bright/40 bg-background/10 px-3 text-xs font-semibold text-background hover:bg-background/15 hover:text-background shrink-0 cursor-not-allowed opacity-90" aria-disabled="true">
-              <Sparkles class="size-3.5 text-gold-bright" aria-hidden="true" />
-              <span>Gerar textos com IA</span>
-              <Badge variant="outline" class="ml-0.5 rounded-full border-gold-bright/40 bg-gold-bright/15 px-1.5 py-0 text-[10px] font-semibold text-gold-bright">
-                Em breve
-              </Badge>
-            </Button>
+            <span class="inline-flex shrink-0" :tabindex="canGenerateAi ? undefined : 0">
+              <Button type="button" variant="outline" size="sm" class="h-8 rounded-xl px-3 text-xs font-semibold" :disabled="!canGenerateAi" :class="canGenerateAi ? 'border-gold-bright/45 bg-gold-bright/15 text-background hover:bg-gold-bright/25 hover:border-gold-bright/70 hover:text-background cursor-pointer' : 'border-gold-bright/30 bg-background/10 text-background/70 opacity-60 cursor-not-allowed pointer-events-none'" @click="emit( 'openAiGenerator' )">
+                <Sparkles class="size-3.5 text-gold-bright" aria-hidden="true" />
+                <span>Gerar textos com IA</span>
+              </Button>
+            </span>
           </TooltipTrigger>
 
           <TooltipContent side="bottom" align="end" class="max-w-xs whitespace-normal leading-relaxed">
-            Em breve: lerá o título e a imagem de capa para sugerir descrições, SEO, categorias/subcategorias, tags e atributos de filtro.
+            {{ aiGeneratorTooltip }}
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
@@ -96,13 +95,17 @@
 
       <!-- Short Description -->
       <div class="space-y-1.5">
-        <div class="flex items-center justify-between gap-2">
-          <Label for="product-short-description" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            Descrição curta
-          </Label>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <Label for="product-short-description" class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+              Descrição curta
+            </Label>
 
-          <span class="text-[11px] tabular-nums" :class="shortDescription.length > 240 ? 'text-amber-700 font-semibold' : 'text-muted-foreground'">
-            {{ shortDescription.length }}/240
+            <AiGeneratedBadge v-if="aiGeneratedFields?.shortDescription" />
+          </div>
+
+          <span class="text-[11px] tabular-nums" :class="shortDescription.length > PRODUCT_SHORT_DESCRIPTION_RECOMMENDED_LENGTH ? 'text-amber-700 font-semibold' : 'text-muted-foreground'">
+            {{ shortDescription.length }}/{{ PRODUCT_SHORT_DESCRIPTION_RECOMMENDED_LENGTH }}
           </span>
         </div>
 
@@ -115,9 +118,13 @@
 
       <!-- Long Description (TipTap) -->
       <div class="space-y-1.5">
-        <Label class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-          Descrição longa
-        </Label>
+        <div class="flex flex-wrap items-center gap-2">
+          <Label class="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            Descrição longa
+          </Label>
+
+          <AiGeneratedBadge v-if="aiGeneratedFields?.longDescriptionHtml" />
+        </div>
 
         <RichTextEditor placeholder="Descreva a história da peça, devoção, materiais, acabamento e recomendações de uso." toolbar-aria-label="Formatação da descrição longa" v-model="longDescriptionHtml" />
       </div>
@@ -126,33 +133,53 @@
 </template>
 
 <script setup lang="ts">
+  import { computed } from 'vue';
   import { FileText, Loader2, RotateCcw, Sparkles } from '@lucide/vue';
-  import { PRODUCT_NAME_MAX_LENGTH, PRODUCT_SHORT_DESCRIPTION_MAX_LENGTH, PRODUCT_SLUG_MAX_LENGTH } from '@sagrada-familia/contracts';
+  import { PRODUCT_NAME_MAX_LENGTH, PRODUCT_SHORT_DESCRIPTION_MAX_LENGTH, PRODUCT_SHORT_DESCRIPTION_RECOMMENDED_LENGTH, PRODUCT_SLUG_MAX_LENGTH, type AiGeneratedFieldFlags } from '@sagrada-familia/contracts';
   import { Badge } from '@sagrada-familia/ui/badge';
   import { Button } from '@sagrada-familia/ui/button';
   import { Card, CardContent, CardHeader, CardTitle } from '@sagrada-familia/ui/card';
   import { Input } from '@sagrada-familia/ui/input';
   import { Label } from '@sagrada-familia/ui/label';
   import RichTextEditor from '@/components/common/RichTextEditor.vue';
+  import AiGeneratedBadge from '@/components/products/editor/AiGeneratedBadge.vue';
   import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
   import { Textarea } from '@/components/ui/textarea';
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
   import type { AvailabilityState } from '@/lib/product-editor';
 
-  defineProps<{
+  const props = defineProps<{
     name: string;
     slug: string;
     isSlugManual: boolean;
     slugAvailability?: AvailabilityState;
     errors: Record<string, string>;
+    isAiKeyMissing: boolean;
+    aiGeneratedFields?: Pick<AiGeneratedFieldFlags, 'shortDescription' | 'longDescriptionHtml'>;
   }>();
 
   const emit = defineEmits<{
     'update:name': [ value: string ];
     'update:slugManual': [ value: string ];
     regenerateSlug: [];
+    openAiGenerator: [];
   }>();
 
   const shortDescription = defineModel<string>( 'shortDescription', { required: true } );
   const longDescriptionHtml = defineModel<string>( 'longDescriptionHtml', { required: true } );
+
+  const hasProductName = computed<boolean>( () => props.name.trim().length > 0 );
+  const canGenerateAi = computed<boolean>( () => !props.isAiKeyMissing && hasProductName.value );
+
+  const aiGeneratorTooltip = computed<string>( () => {
+    if ( props.isAiKeyMissing ) {
+      return 'Configure uma chave da API OpenAI em Configurações para gerar conteúdo com IA.';
+    }
+
+    if ( !hasProductName.value ) {
+      return 'Preencha o nome do produto antes de gerar conteúdo com IA.';
+    }
+
+    return 'Use a IA para gerar descrições, SEO e categorias sugeridas para este produto.';
+  } );
 </script>

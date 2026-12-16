@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import { computeProductImageWidths, normalizeImageFileSlug, pickDefaultProductImageUrl, PRODUCT_IMAGE_MIN_SOURCE_PX, type ProductImageVariantDto, type UploadedProductImageDto } from '@sagrada-familia/contracts';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { buffer as readStreamToBuffer } from 'node:stream/consumers';
 import sharp, { type Metadata } from 'sharp';
 import { STORAGE_PROVIDER, type StorageObjectStream, type StorageProvider } from './storage.interface.js';
 import { ORIGINALS_DIRECTORY, PROCESSED_DIRECTORY, SHORT_ID_BYTES, SHORT_ID_LENGTH } from './storage-keys.js';
@@ -11,6 +12,7 @@ const PROCESSED_IMAGE_BACKGROUND = '#ffffff';
 const PROCESSED_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const ORIGINAL_CACHE_CONTROL = 'private, max-age=31536000, immutable';
 const MAX_PROCESSED_INPUT_PIXELS = 6000 * 6000;
+const AI_REFERENCE_IMAGE_MAX_PX = 900;
 
 interface OriginalImageFormat {
   extension: string;
@@ -168,6 +170,30 @@ export class ImageProcessingService {
 
   getOriginalStream( originalKey: string ): Promise<StorageObjectStream | null> {
     return this.storage.getObjectStream( originalKey );
+  }
+
+  async readProcessedImageBuffer( storagePrefix: string, widths: readonly number[] ): Promise<Buffer | null> {
+    if ( widths.length === 0 ) {
+      return null;
+    }
+
+    const sortedWidths = [ ...widths ].sort( ( a, b ) => a - b );
+    const selectedWidth = sortedWidths.filter( ( width ) => width <= AI_REFERENCE_IMAGE_MAX_PX ).at( -1 ) ?? sortedWidths[ 0 ]!;
+    const object = await this.storage.getObjectStream( this.buildProcessedKey( storagePrefix, selectedWidth ) );
+
+    return object ? readStreamToBuffer( object.stream ) : null;
+  }
+
+  // Throws sharp's error as is: the caller knows whether the image came from the user or from storage.
+  async normalizeImageForAi( buffer: Buffer ): Promise<string> {
+    const normalized = await sharp( buffer, { limitInputPixels: MAX_PROCESSED_INPUT_PIXELS } )
+      .rotate()
+      .flatten( { background: PROCESSED_IMAGE_BACKGROUND } )
+      .resize( AI_REFERENCE_IMAGE_MAX_PX, AI_REFERENCE_IMAGE_MAX_PX, { fit: 'inside', withoutEnlargement: true } )
+      .jpeg( { quality: PROCESSED_IMAGE_QUALITY } )
+      .toBuffer();
+
+    return `data:image/jpeg;base64,${ normalized.toString( 'base64' ) }`;
   }
 
   private createStoragePrefix( fileSlug: string ): string {
