@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'bfe98be8b65340b6b64de6bee45a40be20998a4e11c30454937df5fe25031269'>;
+  StorageHashBase<'f9acbe68b1b76a39e52b7473ec120fec8bff68aec335adf92ed394d0fe65a39e'>;
 export type ExecutionHash =
   ExecutionHashBase<'ce5208cf88d08903cdf0bbbde260018e51f4c3ecd0676f28e20b1bca93b5b763'>;
 export type ProfileHash =
@@ -395,14 +395,22 @@ export namespace Models {
     status: FieldOutputTypes['public']['Product']['status'];
     stock: FieldOutputTypes['public']['Product']['stock'];
     updatedAt: FieldOutputTypes['public']['Product']['updatedAt'];
+    updatedById: FieldOutputTypes['public']['Product']['updatedById'];
     attributeValues: public_ProductAttributeValue[];
     categories: public_ProductCategory[];
     images: public_ProductImage[];
     subCategories: public_ProductSubCategory[];
     tags: public_ProductTag[];
+    updatedBy: public_User;
     variants: public_ProductVariant[];
     readonly [RelationKeys]?:
-      'attributeValues' | 'categories' | 'images' | 'subCategories' | 'tags' | 'variants';
+      | 'attributeValues'
+      | 'categories'
+      | 'images'
+      | 'subCategories'
+      | 'tags'
+      | 'updatedBy'
+      | 'variants';
   };
   export type public_ProductAttributeValue = {
     attributeId: FieldOutputTypes['public']['ProductAttributeValue']['attributeId'];
@@ -809,6 +817,12 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
+                readonly updatedById: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
               };
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [
@@ -828,8 +842,27 @@ type ContractBase = Omit<
                   readonly columns: readonly ['status'];
                   readonly unique: false;
                 },
+                {
+                  readonly name: 'Product_updatedById_idx_d0517c24';
+                  readonly prefix: 'Product_updatedById_idx';
+                  readonly columns: readonly ['updatedById'];
+                  readonly unique: false;
+                },
               ];
-              foreignKeys: readonly [];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Product';
+                    readonly columns: readonly ['updatedById'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'User';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
             };
             readonly ProductAttributeValue: {
               columns: {
@@ -1904,6 +1937,10 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly updatedById: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
             };
             readonly relations: {
               readonly attributeValues: {
@@ -1961,6 +1998,15 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['productId'];
                 };
               };
+              readonly updatedBy: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['updatedById'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
               readonly variants: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -1993,6 +2039,7 @@ type ContractBase = Omit<
                 readonly status: { readonly column: 'status' };
                 readonly stock: { readonly column: 'stock' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
+                readonly updatedById: { readonly column: 'updatedById' };
               };
             };
           };

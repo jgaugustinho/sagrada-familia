@@ -74,6 +74,7 @@ export interface LoadedProductListRecord {
   hasVariants: boolean;
   createdAt: Date;
   updatedAt: Date;
+  updatedBy: { name: string } | null;
   variants: LoadedProductVariantRow[];
   images: LoadedProductImageRow[];
   categories: LoadedProductCategoryRow[];
@@ -284,6 +285,12 @@ export function sortProductRecords(
       case 'createdAt': {
         const diff = ( a.createdAt.getTime() - b.createdAt.getTime() ) * direction;
         return diff !== 0 ? diff : a.id - b.id;
+      }
+      case 'updatedBy': {
+        const nameA = a.updatedBy?.name ?? '';
+        const nameB = b.updatedBy?.name ?? '';
+        const diff = nameA.localeCompare( nameB, 'pt-BR' ) * direction;
+        return diff !== 0 ? diff : compareNameThenId( a, b );
       }
       case 'updatedAt':
       default: {
@@ -579,6 +586,7 @@ export function toProductListItemDto( record: LoadedProductListRecord, resolveIm
     categories,
     variants,
     createdAt: record.createdAt.toISOString(),
-    updatedAt: record.updatedAt.toISOString()
+    updatedAt: record.updatedAt.toISOString(),
+    updatedByName: record.updatedBy?.name ?? ''
   };
 }

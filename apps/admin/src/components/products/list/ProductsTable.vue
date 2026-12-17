@@ -63,6 +63,13 @@
             </button>
           </TableHead>
 
+          <TableHead class="text-center" v-if="visibleColumns.updatedBy" :aria-sort="getAriaSort( 'updatedBy' )">
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 font-semibold uppercase tracking-[0.12em] hover:text-gold-dark transition-colors cursor-pointer mx-auto" @click="emit( 'toggleSort', 'updatedBy' )">
+              <span>Atualizado por</span>
+              <component class="size-3.5" aria-hidden="true" :is="getSortIcon( 'updatedBy' )" :class="sortBy === 'updatedBy' ? 'text-primary' : 'text-muted-foreground/60'" />
+            </button>
+          </TableHead>
+
           <TableHead class="w-12 pr-4 text-right">
             <span class="sr-only">Ações</span>
           </TableHead>
@@ -210,6 +217,12 @@
                 <span class="text-xs font-medium text-foreground">{{ formatShortDate( row.product.updatedAt ) }}</span>
                 <span class="mt-0.5 text-[11px] text-muted-foreground">{{ formatTime( row.product.updatedAt ) }} · {{ formatRelativeTimespan( row.product.updatedAt ) }}</span>
               </div>
+            </TableCell>
+
+            <TableCell class="text-center whitespace-nowrap" v-if="visibleColumns.updatedBy">
+              <span class="text-xs font-medium text-foreground">
+                {{ row.product.updatedByName }}
+              </span>
             </TableCell>
 
             <TableCell class="pr-4 text-right">

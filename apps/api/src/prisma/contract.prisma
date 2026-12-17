@@ -101,6 +101,8 @@ model Product {
   lastVariantSeq      Int                      @default(0)
   createdAt           DateTime                 @default(now())
   updatedAt           DateTime                 @onCreate(now()) @onUpdate(now())
+  updatedById         Int
+  updatedBy           User                     @relation(fields: [updatedById], references: [id], onDelete: Restrict)
   variants            ProductVariant[]
   images              ProductImage[]
   categories          ProductCategory[]
@@ -110,6 +112,7 @@ model Product {
 
   @@index([status])
   @@index([priceCents])
+  @@index([updatedById])
 }
 
 model ProductVariant {

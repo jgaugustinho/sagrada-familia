@@ -7,7 +7,7 @@ export type ProductStatus = ( typeof PRODUCT_STATUSES )[ number ];
 export const PRODUCT_STOCK_STATUSES = [ 'in_stock', 'low_stock', 'out_of_stock', 'untracked' ] as const;
 export type ProductStockStatus = ( typeof PRODUCT_STOCK_STATUSES )[ number ];
 
-export const PRODUCT_SORT_COLUMNS = [ 'name', 'price', 'promotion', 'stock', 'status', 'createdAt', 'updatedAt' ] as const;
+export const PRODUCT_SORT_COLUMNS = [ 'name', 'price', 'promotion', 'stock', 'status', 'createdAt', 'updatedAt', 'updatedBy' ] as const;
 export type ProductSortColumn = ( typeof PRODUCT_SORT_COLUMNS )[ number ];
 
 export const PRODUCT_SORT_DIRECTIONS = [ 'asc', 'desc' ] as const;
@@ -105,6 +105,7 @@ export interface ProductListItemDto {
   variants: ProductListVariantSummaryDto[];
   createdAt: string;
   updatedAt: string;
+  updatedByName: string;
 }
 
 export interface ProductListStatusCountsDto {

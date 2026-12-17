@@ -175,7 +175,7 @@ export class ProductsService {
     return this.loadProductDetailOrThrow( this.prisma.db.orm, id );
   }
 
-  async createProduct( input: CreateProductRequest ): Promise<ProductDetailDto> {
+  async createProduct( input: CreateProductRequest, actorUserId: number ): Promise<ProductDetailDto> {
     const imageChanges = input.images === undefined ? null : await this.productImages.prepareChanges( null, input.images );
 
     try {
@@ -195,7 +195,8 @@ export class ProductsService {
           compareAtPriceCents: ctx.compareAtPriceCents,
           stock: ctx.stock,
           hasVariants: ctx.hasVariants,
-          lastVariantSeq: 0
+          lastVariantSeq: 0,
+          updatedById: actorUserId
         } );
 
         if ( !ctx.hasVariants ) {
@@ -218,7 +219,7 @@ export class ProductsService {
     }
   }
 
-  async updateProduct( id: number, input: UpdateProductRequest ): Promise<ProductDetailDto> {
+  async updateProduct( id: number, input: UpdateProductRequest, actorUserId: number ): Promise<ProductDetailDto> {
     const imageChanges = input.images === undefined ? null : await this.productImages.prepareChanges( id, input.images );
 
     // Files of removed variations, only known inside the transaction when the request does not list images.
@@ -251,7 +252,8 @@ export class ProductsService {
           compareAtPriceCents: ctx.compareAtPriceCents,
           stock: ctx.stock,
           hasVariants: ctx.hasVariants,
-          updatedAt: new Date()
+          updatedAt: new Date(),
+          updatedById: actorUserId
         } );
 
         const variantReferences = await this.syncProductRelations( tx.orm, id, ctx, existing.lastVariantSeq, imageChanges !== null );
@@ -272,7 +274,7 @@ export class ProductsService {
     }
   }
 
-  async quickUpdateProduct( id: number, input: QuickUpdateProductRequest ): Promise<ProductListItemDto> {
+  async quickUpdateProduct( id: number, input: QuickUpdateProductRequest, actorUserId: number ): Promise<ProductListItemDto> {
     return this.prisma.db.transaction( async ( tx ) => {
       const existing = await tx.orm.public.Product
         .where( { id } )
@@ -301,13 +303,15 @@ export class ProductsService {
           compareAtPriceCents: nextCompareAt,
           stock: input.stock === undefined ? existing.stock : input.stock,
           status: input.status,
-          updatedAt: new Date()
+          updatedAt: new Date(),
+          updatedById: actorUserId
         } );
       } else {
         await tx.orm.public.Product.where( { id } ).update( {
           name: input.name,
           status: input.status,
-          updatedAt: new Date()
+          updatedAt: new Date(),
+          updatedById: actorUserId
         } );
       }
 
@@ -317,7 +321,7 @@ export class ProductsService {
     } );
   }
 
-  async updateStatus( id: number, status: ProductStatus ): Promise<ProductListItemDto> {
+  async updateStatus( id: number, status: ProductStatus, actorUserId: number ): Promise<ProductListItemDto> {
     return this.prisma.db.transaction( async ( tx ) => {
       const existing = await tx.orm.public.Product
         .where( { id } )
@@ -332,13 +336,13 @@ export class ProductsService {
       await this.assertPhotosToPublish( tx.orm, [ id ], status );
       await tx.orm.public.Product
         .where( { id } )
-        .update( { status, updatedAt: new Date() } );
+        .update( { status, updatedAt: new Date(), updatedById: actorUserId } );
 
       return this.getProductListItemOrThrow( tx.orm, id );
     } );
   }
 
-  async duplicateProduct( id: number ): Promise<ProductListItemDto> {
+  async duplicateProduct( id: number, actorUserId: number ): Promise<ProductListItemDto> {
     const duplicatedImages = await this.productImages.cloneAssetsForDuplicate( id );
 
     return this.commitWithImageCleanup( { createdKeys: duplicatedImages.createdKeys, obsoleteKeys: [] }, () => this.prisma.db.transaction( async ( tx ) => {
@@ -377,7 +381,8 @@ export class ProductsService {
         compareAtPriceCents: source.compareAtPriceCents,
         stock: source.stock,
         hasVariants: source.hasVariants,
-        lastVariantSeq: source.hasVariants ? source.variants.length : 0
+        lastVariantSeq: source.hasVariants ? source.variants.length : 0,
+        updatedById: actorUserId
       } );
 
       if ( !source.hasVariants ) {
@@ -484,7 +489,7 @@ export class ProductsService {
     return this.productImages.getOriginalStream( imageId );
   }
 
-  async bulkUpdateStatus( input: BulkUpdateProductStatusRequest ): Promise<BulkProductsMutationResultDto> {
+  async bulkUpdateStatus( input: BulkUpdateProductStatusRequest, actorUserId: number ): Promise<BulkProductsMutationResultDto> {
     return this.prisma.db.transaction( async ( tx ) => {
       const targetIds = await this.resolveTargetProductIds( tx.orm, input.selection );
       if ( targetIds.length === 0 ) {
@@ -505,14 +510,14 @@ export class ProductsService {
       await this.assertPhotosToPublish( tx.orm, lockedIds, input.status );
       await tx.orm.public.Product
         .where( ( p ) => p.id.in( lockedIds ) )
-        .updateAll( { status: input.status, updatedAt: new Date() } );
+        .updateAll( { status: input.status, updatedAt: new Date(), updatedById: actorUserId } );
 
       return { affectedCount: lockedIds.length };
     } );
   }
 
-  async bulkUpdatePrice( input: BulkUpdateProductPriceRequest ): Promise<BulkProductsMutationResultDto> {
-    return this.applyBulkPricingTransform( input.selection, ( priceCents, compareAtPriceCents ) => {
+  async bulkUpdatePrice( input: BulkUpdateProductPriceRequest, actorUserId: number ): Promise<BulkProductsMutationResultDto> {
+    return this.applyBulkPricingTransform( input.selection, actorUserId, ( priceCents, compareAtPriceCents ) => {
       const nextPriceCents = calculateNextPriceCents( priceCents, input.mode, input.value );
       const nextCompareAt = compareAtPriceCents !== null && compareAtPriceCents > nextPriceCents
         ? compareAtPriceCents
@@ -521,13 +526,13 @@ export class ProductsService {
     } );
   }
 
-  async bulkUpdatePromotion( input: BulkUpdateProductPromotionRequest ): Promise<BulkProductsMutationResultDto> {
-    return this.applyBulkPricingTransform( input.selection, ( priceCents, compareAtPriceCents ) => (
+  async bulkUpdatePromotion( input: BulkUpdateProductPromotionRequest, actorUserId: number ): Promise<BulkProductsMutationResultDto> {
+    return this.applyBulkPricingTransform( input.selection, actorUserId, ( priceCents, compareAtPriceCents ) => (
       calculateNextPromotionPricing( priceCents, compareAtPriceCents, input.mode, input.discountPercent )
     ) );
   }
 
-  async bulkUpdateStock( input: BulkUpdateProductStockRequest ): Promise<BulkProductsMutationResultDto> {
+  async bulkUpdateStock( input: BulkUpdateProductStockRequest, actorUserId: number ): Promise<BulkProductsMutationResultDto> {
     return this.prisma.db.transaction( async ( tx ) => {
       const targetIds = await this.resolveTargetProductIds( tx.orm, input.selection );
       if ( targetIds.length === 0 ) {
@@ -546,7 +551,7 @@ export class ProductsService {
           const nextStock = calculateNextStock( product.stock, input.mode, input.value );
           await tx.orm.public.Product
             .where( { id: product.id } )
-            .update( { stock: nextStock, updatedAt: now } );
+            .update( { stock: nextStock, updatedAt: now, updatedById: actorUserId } );
           continue;
         }
 
@@ -567,7 +572,7 @@ export class ProductsService {
         );
         await tx.orm.public.Product
           .where( { id: product.id } )
-          .update( { stock: effectiveStock, updatedAt: now } );
+          .update( { stock: effectiveStock, updatedAt: now, updatedById: actorUserId } );
       }
 
       return { affectedCount: products.length };
@@ -576,6 +581,7 @@ export class ProductsService {
 
   private async applyBulkPricingTransform(
     selection: ProductBulkSelection,
+    actorUserId: number,
     transform: (
       priceCents: number,
       compareAtPriceCents: number | null
@@ -618,7 +624,8 @@ export class ProductsService {
             .update( {
               priceCents: next.priceCents,
               compareAtPriceCents: next.compareAtPriceCents,
-              updatedAt: now
+              updatedAt: now,
+              updatedById: actorUserId
             } );
           continue;
         }
@@ -647,7 +654,8 @@ export class ProductsService {
           .update( {
             priceCents: lowest.priceCents,
             compareAtPriceCents: lowest.compareAtPriceCents,
-            updatedAt: now
+            updatedAt: now,
+            updatedById: actorUserId
           } );
       }
 
@@ -655,7 +663,7 @@ export class ProductsService {
     } );
   }
 
-  async bulkUpdateCategory( input: BulkUpdateProductCategoryRequest ): Promise<BulkProductsMutationResultDto> {
+  async bulkUpdateCategory( input: BulkUpdateProductCategoryRequest, actorUserId: number ): Promise<BulkProductsMutationResultDto> {
     return this.prisma.db.transaction( async ( tx ) => {
       await this.validateCategoryTarget( tx.orm, input.categoryId, input.subCategoryId );
 
@@ -666,7 +674,7 @@ export class ProductsService {
 
       await tx.orm.public.Product
         .where( ( p ) => p.id.in( targetIds ) )
-        .updateAll( { updatedAt: new Date() } );
+        .updateAll( { updatedAt: new Date(), updatedById: actorUserId } );
 
       const sortedIds = [ ...targetIds ].sort( ( a, b ) => a - b );
       for ( const productId of sortedIds ) {
@@ -1387,6 +1395,7 @@ export class ProductsService {
       .include( 'tags', ( pt ) => (
         pt.include( 'tag', ( t ) => t.select( 'name', 'aliases' ) )
       ) )
+      .include( 'updatedBy', ( u ) => u.select( 'name' ) )
       .all();
 
     const baseRecords: LoadedProductListRecord[] = productRows.map( ( product ) => ( {

@@ -9,7 +9,7 @@ import { bulkDeleteProductsApi, bulkUpdateProductCategoryApi, bulkUpdateProductP
 
 export type StatusTabValue = 'all' | ProductStatus;
 export type KpiFilterKey = 'all' | 'on_sale' | 'low_stock' | 'out_of_stock';
-export type ToggleableColumnKey = 'category' | 'price' | 'promotion' | 'stock' | 'status' | 'createdAt' | 'updatedAt';
+export type ToggleableColumnKey = 'category' | 'price' | 'promotion' | 'stock' | 'status' | 'createdAt' | 'updatedAt' | 'updatedBy';
 
 export interface ActiveFilterChip {
   key: string;
@@ -30,7 +30,8 @@ const COLUMN_DEFINITIONS: { key: ToggleableColumnKey; label: string }[] = [
   { key: 'stock', label: 'Estoque' },
   { key: 'status', label: 'Status' },
   { key: 'createdAt', label: 'Criado em' },
-  { key: 'updatedAt', label: 'Atualizado em' }
+  { key: 'updatedAt', label: 'Atualizado em' },
+  { key: 'updatedBy', label: 'Atualizado por' }
 ];
 
 const DEFAULT_VISIBLE_COLUMNS: Record<ToggleableColumnKey, boolean> = {
@@ -40,7 +41,8 @@ const DEFAULT_VISIBLE_COLUMNS: Record<ToggleableColumnKey, boolean> = {
   stock: true,
   status: true,
   createdAt: false,
-  updatedAt: true
+  updatedAt: true,
+  updatedBy: false
 };
 
 const EMPTY_STATUS_COUNTS: ProductListStatusCountsDto = {
@@ -624,7 +626,7 @@ export const useProductsTable = () => {
       sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc';
     } else {
       sortBy.value = column;
-      sortDirection.value = column === 'name' || column === 'status' ? 'asc' : 'desc';
+      sortDirection.value = column === 'name' || column === 'status' || column === 'updatedBy' ? 'asc' : 'desc';
     }
   };
 

@@ -521,6 +521,13 @@
                     "precision": 3
                   }
                 }
+              },
+              "updatedById": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {
@@ -599,6 +606,22 @@
                   "namespace": "public"
                 }
               },
+              "updatedBy": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "updatedById"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
+                  "namespace": "public"
+                }
+              },
               "variants": {
                 "cardinality": "1:N",
                 "on": {
@@ -664,6 +687,9 @@
                 },
                 "updatedAt": {
                   "column": "updatedAt"
+                },
+                "updatedById": {
+                  "column": "updatedById"
                 }
               },
               "namespaceId": "public",
@@ -1941,9 +1967,35 @@
                   "typeParams": {
                     "precision": 3
                   }
+                },
+                "updatedById": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
                 }
               },
-              "foreignKeys": [],
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "Product_updatedById_idx_d0517c24"
+                  },
+                  "onDelete": "restrict",
+                  "source": {
+                    "columns": [
+                      "updatedById"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Product"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "User"
+                  }
+                }
+              ],
               "indexes": [
                 {
                   "columns": [
@@ -1959,6 +2011,14 @@
                   ],
                   "name": "Product_status_idx_e98638ab",
                   "prefix": "Product_status_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "updatedById"
+                  ],
+                  "name": "Product_updatedById_idx_d0517c24",
+                  "prefix": "Product_updatedById_idx",
                   "unique": false
                 }
               ],
@@ -2995,7 +3055,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "bfe98be8b65340b6b64de6bee45a40be20998a4e11c30454937df5fe25031269"
+    "storageHash": "f9acbe68b1b76a39e52b7473ec120fec8bff68aec335adf92ed394d0fe65a39e"
   },
   "execution": {
     "executionHash": "ce5208cf88d08903cdf0bbbde260018e51f4c3ecd0676f28e20b1bca93b5b763",

@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req, StreamableFile } from '@nestjs/common';
 import type { BulkDeleteProductsRequest, BulkProductsMutationResultDto, BulkUpdateProductCategoryRequest, BulkUpdateProductPriceRequest, BulkUpdateProductPromotionRequest, BulkUpdateProductStatusRequest, BulkUpdateProductStockRequest, CreateProductRequest, ProductAvailabilityResponseDto, ProductDetailDto, ProductListItemDto, ProductListResponseDto, QuickUpdateProductRequest, UpdateProductRequest, UpdateProductStatusRequest } from '@sagrada-familia/contracts';
+import type { AuthenticatedRequest } from '../auth/jwt-cookie.guard.js';
 import { bulkDeleteProductsSchema, bulkUpdateProductCategorySchema, bulkUpdateProductPriceSchema, bulkUpdateProductPromotionSchema, bulkUpdateProductStatusSchema, bulkUpdateProductStockSchema, checkAvailabilityQuerySchema, positiveIntIdSchema, productListQuerySchema, quickUpdateProductSchema, saveProductSchema, updateProductStatusSchema, type CheckAvailabilityQueryInput, type ProductListQueryInput } from './products.schemas.js';
 import { ProductsService } from './products.service.js';
 
@@ -39,57 +40,64 @@ export class ProductsController {
   @Post()
   @HttpCode( 201 )
   create(
-    @Body( { schema: saveProductSchema } ) body: CreateProductRequest
+    @Body( { schema: saveProductSchema } ) body: CreateProductRequest,
+    @Req() req: AuthenticatedRequest
   ): Promise<ProductDetailDto> {
-    return this.products.createProduct( body );
+    return this.products.createProduct( body, req.user.id );
   }
 
   @Put( ':id' )
   update(
     @Param( 'id', { schema: positiveIntIdSchema } ) id: number,
-    @Body( { schema: saveProductSchema } ) body: UpdateProductRequest
+    @Body( { schema: saveProductSchema } ) body: UpdateProductRequest,
+    @Req() req: AuthenticatedRequest
   ): Promise<ProductDetailDto> {
-    return this.products.updateProduct( id, body );
+    return this.products.updateProduct( id, body, req.user.id );
   }
 
   @Post( 'bulk-status' )
   @HttpCode( 200 )
   bulkUpdateStatus(
-    @Body( { schema: bulkUpdateProductStatusSchema } ) body: BulkUpdateProductStatusRequest
+    @Body( { schema: bulkUpdateProductStatusSchema } ) body: BulkUpdateProductStatusRequest,
+    @Req() req: AuthenticatedRequest
   ): Promise<BulkProductsMutationResultDto> {
-    return this.products.bulkUpdateStatus( body );
+    return this.products.bulkUpdateStatus( body, req.user.id );
   }
 
   @Post( 'bulk-price' )
   @HttpCode( 200 )
   bulkUpdatePrice(
-    @Body( { schema: bulkUpdateProductPriceSchema } ) body: BulkUpdateProductPriceRequest
+    @Body( { schema: bulkUpdateProductPriceSchema } ) body: BulkUpdateProductPriceRequest,
+    @Req() req: AuthenticatedRequest
   ): Promise<BulkProductsMutationResultDto> {
-    return this.products.bulkUpdatePrice( body );
+    return this.products.bulkUpdatePrice( body, req.user.id );
   }
 
   @Post( 'bulk-promotion' )
   @HttpCode( 200 )
   bulkUpdatePromotion(
-    @Body( { schema: bulkUpdateProductPromotionSchema } ) body: BulkUpdateProductPromotionRequest
+    @Body( { schema: bulkUpdateProductPromotionSchema } ) body: BulkUpdateProductPromotionRequest,
+    @Req() req: AuthenticatedRequest
   ): Promise<BulkProductsMutationResultDto> {
-    return this.products.bulkUpdatePromotion( body );
+    return this.products.bulkUpdatePromotion( body, req.user.id );
   }
 
   @Post( 'bulk-stock' )
   @HttpCode( 200 )
   bulkUpdateStock(
-    @Body( { schema: bulkUpdateProductStockSchema } ) body: BulkUpdateProductStockRequest
+    @Body( { schema: bulkUpdateProductStockSchema } ) body: BulkUpdateProductStockRequest,
+    @Req() req: AuthenticatedRequest
   ): Promise<BulkProductsMutationResultDto> {
-    return this.products.bulkUpdateStock( body );
+    return this.products.bulkUpdateStock( body, req.user.id );
   }
 
   @Post( 'bulk-category' )
   @HttpCode( 200 )
   bulkUpdateCategory(
-    @Body( { schema: bulkUpdateProductCategorySchema } ) body: BulkUpdateProductCategoryRequest
+    @Body( { schema: bulkUpdateProductCategorySchema } ) body: BulkUpdateProductCategoryRequest,
+    @Req() req: AuthenticatedRequest
   ): Promise<BulkProductsMutationResultDto> {
-    return this.products.bulkUpdateCategory( body );
+    return this.products.bulkUpdateCategory( body, req.user.id );
   }
 
   @Post( 'bulk-delete' )
@@ -103,25 +111,28 @@ export class ProductsController {
   @Patch( ':id/quick-edit' )
   quickUpdate(
     @Param( 'id', { schema: positiveIntIdSchema } ) id: number,
-    @Body( { schema: quickUpdateProductSchema } ) body: QuickUpdateProductRequest
+    @Body( { schema: quickUpdateProductSchema } ) body: QuickUpdateProductRequest,
+    @Req() req: AuthenticatedRequest
   ): Promise<ProductListItemDto> {
-    return this.products.quickUpdateProduct( id, body );
+    return this.products.quickUpdateProduct( id, body, req.user.id );
   }
 
   @Patch( ':id/status' )
   updateStatus(
     @Param( 'id', { schema: positiveIntIdSchema } ) id: number,
-    @Body( { schema: updateProductStatusSchema } ) body: UpdateProductStatusRequest
+    @Body( { schema: updateProductStatusSchema } ) body: UpdateProductStatusRequest,
+    @Req() req: AuthenticatedRequest
   ): Promise<ProductListItemDto> {
-    return this.products.updateStatus( id, body.status );
+    return this.products.updateStatus( id, body.status, req.user.id );
   }
 
   @Post( ':id/duplicate' )
   @HttpCode( 201 )
   duplicate(
-    @Param( 'id', { schema: positiveIntIdSchema } ) id: number
+    @Param( 'id', { schema: positiveIntIdSchema } ) id: number,
+    @Req() req: AuthenticatedRequest
   ): Promise<ProductListItemDto> {
-    return this.products.duplicateProduct( id );
+    return this.products.duplicateProduct( id, req.user.id );
   }
 
   @Delete( ':id' )
