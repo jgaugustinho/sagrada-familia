@@ -63,6 +63,7 @@ const CATEGORY_SEEDS: SeedCategory[] = [
     eyebrow: 'Palavra & Formação',
     description: 'Edições da Sagrada Escritura e obras de espiritualidade católica selecionadas para nutrir a fé no lar e na catequese.',
     subCategories: [
+      { slug: 'biblias', name: 'Bíblias' },
       { slug: 'espiritualidade', name: 'Espiritualidade' },
       { slug: 'familia-e-casais', name: 'Família e Casais' },
       { slug: 'santos-e-biografias', name: 'Santos e Biografias' },
@@ -89,7 +90,6 @@ const CATEGORY_SEEDS: SeedCategory[] = [
     eyebrow: 'Moda Católica',
     description: 'Peças em algodão confortável com estampas evangelizadoras inspiradas na Sagrada Família, em Nossa Senhora e nos santos.',
     subCategories: [
-      { slug: 'santissima-trindade', name: 'Santíssima Trindade' },
       { slug: 'nossa-senhora', name: 'Nossa Senhora' },
       { slug: 'santos', name: 'Santos' },
       { slug: 'frases-biblicas', name: 'Frases Bíblicas' }
@@ -178,21 +178,7 @@ const ATTRIBUTE_SEEDS: SeedAttribute[] = [
     slug: 'material',
     name: 'Material',
     type: 'options',
-    values: [
-      'Resina',
-      'Gesso',
-      'Madeira',
-      'Pó de Mármore',
-      'Cristal',
-      'Pérola',
-      'Hematita',
-      'Aço Inox',
-      'Porcelana',
-      'Algodão',
-      'Cera Natural',
-      'Couro Legítimo',
-      'Silicone'
-    ],
+    values: [ 'Resina', 'Gesso', 'Madeira', 'Porcelana', 'Algodão', 'Silicone' ],
     unit: null,
     isFilterable: true
   },
@@ -201,64 +187,6 @@ const ATTRIBUTE_SEEDS: SeedAttribute[] = [
     name: 'Tamanho',
     type: 'options',
     values: [ 'P', 'M', 'G', 'GG' ],
-    unit: null,
-    isFilterable: true
-  },
-  {
-    slug: 'acabamento',
-    name: 'Acabamento',
-    type: 'options',
-    values: [
-      'Pintura Clássica',
-      'Ouro Envelhecido',
-      'Marfim Sacro',
-      'Policromia Artesanal',
-      'Filetes em Ouro',
-      'Acabamento Perolado',
-      'Branco Provençal',
-      'Dourado Antigo',
-      'Moldura Dourada',
-      'Moldura Carvalho',
-      'Imbuia Escura',
-      'Nogueira Clara',
-      'Pérola Branca',
-      'Cristal Champagne'
-    ],
-    unit: null,
-    isFilterable: true
-  },
-  {
-    slug: 'cor',
-    name: 'Cor',
-    type: 'options',
-    values: [
-      'Azul Celeste',
-      'Rosa Nude',
-      'Azul Pastel',
-      'Rosa Claro',
-      'Marrom Café',
-      'Off-White',
-      'Bordô Litúrgico',
-      'Preto',
-      'Couro Caramelo',
-      'Couro Tabaco'
-    ],
-    unit: null,
-    isFilterable: true
-  },
-  {
-    slug: 'aroma',
-    name: 'Aroma',
-    type: 'options',
-    values: [ 'Mirra & Incenso', 'Lavanda Suave', 'Sem Perfume' ],
-    unit: null,
-    isFilterable: true
-  },
-  {
-    slug: 'kit',
-    name: 'Kit / Embalagem',
-    type: 'options',
-    values: [ 'Unitário', 'Kit 10 un.', 'Kit 20 un.', 'Kit 30 un.' ],
     unit: null,
     isFilterable: true
   },
@@ -280,25 +208,51 @@ const ATTRIBUTE_SEEDS: SeedAttribute[] = [
   }
 ];
 
-async function seedAdminUser() {
-  // db.ts has already loaded the root .env into process.env.
-  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const password = process.env.ADMIN_PASSWORD;
-  if ( !email || !password ) {
-    throw new Error( 'ADMIN_EMAIL and ADMIN_PASSWORD must be set in the root .env file' );
+interface AdminSeedConfig {
+  name: string;
+  email: string;
+  password: string;
+}
+
+function readAdminSeedConfig( prefix: string ): AdminSeedConfig {
+  const name = process.env[ `${ prefix }_NAME` ]?.trim();
+  const email = process.env[ `${ prefix }_EMAIL` ]?.trim().toLowerCase();
+  const password = process.env[ `${ prefix }_PASSWORD` ];
+  if ( !name || !email || !password ) {
+    throw new Error( `${ prefix }_NAME, ${ prefix }_EMAIL and ${ prefix }_PASSWORD must be set in the environment` );
   }
 
-  const name = process.env.ADMIN_NAME?.trim() || 'Admin';
-  const passwordHash = await new PasswordService().hash( password );
-  const existing = await db.orm.public.User.first( { email } );
+  return { name, email, password };
+}
+
+async function upsertAdminUser( passwordService: PasswordService, admin: AdminSeedConfig ) {
+  const passwordHash = await passwordService.hash( admin.password );
+  const existing = await db.orm.public.User.first( { email: admin.email } );
 
   if ( existing ) {
-    // Re-running the seed after changing ADMIN_PASSWORD in .env resets the password.
-    await db.orm.public.User.where( { email } ).update( { name, password: passwordHash } );
-    console.log( `Admin user updated: ${ email }` );
+    // Re-running the seed after changing passwords in env resets the password.
+    await db.orm.public.User.where( { email: admin.email } ).update( { name: admin.name, password: passwordHash } );
+    console.log( `Admin user updated: ${ admin.email }` );
   } else {
-    await db.orm.public.User.create( { email, name, password: passwordHash } );
-    console.log( `Admin user created: ${ email }` );
+    await db.orm.public.User.create( { email: admin.email, name: admin.name, password: passwordHash } );
+    console.log( `Admin user created: ${ admin.email }` );
+  }
+}
+
+async function seedAdminUsers() {
+  // db.ts has already loaded the root .env into process.env.
+  const admins = [
+    readAdminSeedConfig( 'ADMIN' ),
+    readAdminSeedConfig( 'STORE_ADMIN' )
+  ];
+
+  if ( admins[ 0 ]!.email === admins[ 1 ]!.email ) {
+    throw new Error( 'ADMIN_EMAIL and STORE_ADMIN_EMAIL must be different' );
+  }
+
+  const passwordService = new PasswordService();
+  for ( const admin of admins ) {
+    await upsertAdminUser( passwordService, admin );
   }
 }
 
@@ -387,7 +341,7 @@ async function seedAttributes() {
 }
 
 async function seed() {
-  await seedAdminUser();
+  await seedAdminUsers();
   await seedCategories();
   await seedTags();
   await seedAttributes();
