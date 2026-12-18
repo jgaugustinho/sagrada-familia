@@ -234,7 +234,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ChevronDown, Clock, Mail, MapPin, PackageCheck, QrCode, Truck } from '@lucide/vue';
+  import { ChevronDown, Clock, Mail, MapPin, QrCode, ShieldCheck, Truck } from '@lucide/vue';
   import { vertical2dLogo } from '@sagrada-familia/assets';
   import AbsoluteFooter from '@/components/footer/AbsoluteFooter.vue';
   import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@sagrada-familia/ui/accordion';
@@ -252,10 +252,10 @@
 
   const pillars = [
     {
-      key: 'packaging',
-      icon: PackageCheck,
-      title: 'Embalagem Anti-Impacto',
-      subtitle: 'Vistoria manual e proteção reforçada em duas camadas'
+      key: 'guarantee',
+      icon: ShieldCheck,
+      title: 'Compra e Troca Garantidas',
+      subtitle: 'Conferência antes do envio e troca fácil em até 7 dias'
     },
     {
       key: 'shipping',

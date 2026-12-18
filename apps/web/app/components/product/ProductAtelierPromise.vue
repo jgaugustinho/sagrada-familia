@@ -7,28 +7,40 @@
       <SectionHeader heading-id="atelier-promise-heading" eyebrow="Cuidado Sagrado" title="Do nosso acervo até o seu lar" subtitle="Cada detalhe do preparo à entrega reflete o respeito que a sua fé merece." align="center" tone="dark" ornament v-reveal />
 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-5" v-reveal="{ delay: 100 }">
-        <article class="rounded-2xl bg-background/[0.04] border border-gold-light/25 p-6 backdrop-blur-sm">
-          <div class="w-10 h-10 rounded-full bg-primary/20 border border-gold-bright/40 text-gold-bright flex items-center justify-center mb-4" aria-hidden="true">
-            <PackageCheck class="w-5 h-5 stroke-[1.6]" />
+        <article class="rounded-2xl bg-background/[0.04] border border-gold-light/25 p-6 backdrop-blur-sm flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-full bg-primary/20 border border-gold-bright/40 text-gold-bright flex items-center justify-center mb-4" aria-hidden="true">
+              <PackageCheck class="w-5 h-5 stroke-[1.6]" />
+            </div>
+            <h3 class="font-serif text-xl font-semibold text-background">
+              Envio Protegido
+            </h3>
+            <p class="mt-2 text-xs sm:text-sm text-background/75 leading-relaxed">
+              Cada pedido é conferido manualmente e embalado sob medida, com proteção anti-impacto reforçada para as peças mais delicadas.
+            </p>
           </div>
-          <h3 class="font-serif text-xl font-semibold text-background">
-            Embalagem Tripla Anti-Impacto
-          </h3>
-          <p class="mt-2 text-xs sm:text-sm text-background/75 leading-relaxed">
-            Esculturas, crucifixos e peças delicadas viajam protegidos por camadas de espuma de alta densidade e caixa rígida reforçada.
-          </p>
+
+          <NuxtLink class="mt-5 inline-flex items-center gap-1 self-start text-xs font-semibold text-gold-bright hover:text-background transition-colors focus:outline-none focus-visible:underline" to="/politica-de-postagem-e-entrega">
+            <span>Ver política de postagem e entrega →</span>
+          </NuxtLink>
         </article>
 
-        <article class="rounded-2xl bg-background/[0.04] border border-gold-light/25 p-6 backdrop-blur-sm">
-          <div class="w-10 h-10 rounded-full bg-primary/20 border border-gold-bright/40 text-gold-bright flex items-center justify-center mb-4" aria-hidden="true">
-            <Gift class="w-5 h-5 stroke-[1.6]" />
+        <article class="rounded-2xl bg-background/[0.04] border border-gold-light/25 p-6 backdrop-blur-sm flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-full bg-primary/20 border border-gold-bright/40 text-gold-bright flex items-center justify-center mb-4" aria-hidden="true">
+              <Gift class="w-5 h-5 stroke-[1.6]" />
+            </div>
+            <h3 class="font-serif text-xl font-semibold text-background">
+              Pronto para Presentear
+            </h3>
+            <p class="mt-2 text-xs sm:text-sm text-background/75 leading-relaxed">
+              Apresentação cuidada nos mínimos detalhes, acompanhada de cartão devocional para celebrar batismos, casamentos e bênçãos no lar.
+            </p>
           </div>
-          <h3 class="font-serif text-xl font-semibold text-background">
-            Pronto para Presentear
-          </h3>
-          <p class="mt-2 text-xs sm:text-sm text-background/75 leading-relaxed">
-            Apresentação cuidada nos mínimos detalhes, acompanhada de cartão devocional para celebrar batismos, casamentos e bênçãos no lar.
-          </p>
+
+          <NuxtLink class="mt-5 inline-flex items-center gap-1 self-start text-xs font-semibold text-gold-bright hover:text-background transition-colors focus:outline-none focus-visible:underline" to="/politica-de-trocas-e-devolucoes">
+            <span>Troca garantida em até 7 dias →</span>
+          </NuxtLink>
         </article>
 
         <article class="rounded-2xl bg-background/[0.04] border border-gold-light/25 p-6 backdrop-blur-sm flex flex-col justify-between">
