@@ -1,7 +1,7 @@
 import type { ProductCategoryAssignmentDto } from './products.js';
 
 export const PRODUCT_AI_ADDITIONAL_INFO_MAX_LENGTH = 1000;
-export const PRODUCT_AI_MAX_REFERENCE_IMAGES = 3;
+export const PRODUCT_AI_MAX_REFERENCE_IMAGES = 4;
 export const PRODUCT_AI_FIELDS = [ 'shortDescription', 'longDescriptionHtml', 'seoTitle', 'seoDescription', 'categories' ] as const;
 
 export type AiFieldKey = ( typeof PRODUCT_AI_FIELDS )[ number ];

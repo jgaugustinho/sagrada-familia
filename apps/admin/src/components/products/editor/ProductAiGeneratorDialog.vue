@@ -53,7 +53,7 @@
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)] gap-6 items-start">
-            <!-- Left Column: Parent Gallery Image Picker (Max 3) -->
+            <!-- Left Column: Parent Gallery Image Picker (Max 4) -->
             <ProductAiReferenceImagesPicker :gallery-images="galleryImages" :selected-count="selectedImages.length" :max-images="PRODUCT_AI_MAX_REFERENCE_IMAGES" :is-gallery-image-selected="isGalleryImageSelected" @toggle-gallery="toggleGalleryImage" @clear-all="clearReferenceImages" />
 
             <!-- Right Column: Additional Information & Field Checkboxes -->
@@ -124,28 +124,34 @@
 
       <!-- Stage 2: AI Generation Progress -->
       <template v-else-if="step === 'generating'">
-        <div aria-live="polite" class="px-6 py-8">
-          <div class="mx-auto max-w-2xl grid grid-cols-1 sm:grid-cols-[180px_minmax(0,1fr)] gap-6 items-center">
-            <!-- Image or Emblem Preview -->
-            <div class="mx-auto flex flex-col items-center gap-2.5 text-center">
-              <div class="relative size-40 rounded-2xl border-2 border-primary/45 bg-white overflow-hidden shadow-warm-md flex items-center justify-center" v-if="selectedImages.length === 1">
+        <div aria-live="polite" class="px-6 py-6">
+          <div class="grid grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)] gap-6 items-start">
+            <!-- Left Column: Product & Reference Images Preview (1:1 Squares) -->
+            <div class="rounded-2xl border border-gold-light/40 bg-surface/40 p-3.5 space-y-3 shadow-warm-sm">
+              <div class="w-full aspect-square rounded-xl border border-gold-light/40 bg-white overflow-hidden" v-if="selectedImages.length === 1">
                 <img class="size-full object-cover select-none" draggable="false" :src="selectedImages[ 0 ]?.url" :alt="`Imagem selecionada para ${ trimmedProductName }`" />
               </div>
 
-              <div class="w-44 rounded-2xl border-2 border-primary/45 bg-surface/40 p-2 shadow-warm-md space-y-1.5" v-else-if="selectedImages.length > 1">
-                <div class="grid grid-cols-2 gap-1.5">
-                  <div class="rounded-xl border border-gold-light/35 bg-white overflow-hidden" v-for="( image, idx ) in selectedImages" :key="image.id" :class="selectedImages.length === 3 && idx === 0 ? 'col-span-2 aspect-[2/1]' : 'aspect-square'">
-                    <img class="size-full object-cover select-none" draggable="false" :src="image.url" :alt="`Referência ${ idx + 1 } para ${ trimmedProductName }`" />
-                  </div>
+              <div class="grid grid-cols-2 gap-2" v-else-if="selectedImages.length === 2 || selectedImages.length >= 4">
+                <div class="aspect-square rounded-xl border border-gold-light/40 bg-white overflow-hidden" v-for="( image, idx ) in selectedImages" :key="image.id">
+                  <img class="size-full object-cover select-none" draggable="false" :src="image.url" :alt="`Referência ${ idx + 1 } para ${ trimmedProductName }`" />
                 </div>
-
-                <p class="text-[11px] font-medium text-muted-foreground tabular-nums">
-                  {{ selectedImages.length }} imagens de referência
-                </p>
               </div>
 
-              <div class="relative size-40 rounded-2xl border-2 border-primary/45 bg-white overflow-hidden shadow-warm-md flex items-center justify-center" v-else>
-                <div class="flex flex-col items-center gap-2 p-4 text-gold-dark">
+              <div class="space-y-2" v-else-if="selectedImages.length === 3">
+                <div class="w-full aspect-square rounded-xl border border-gold-light/40 bg-white overflow-hidden">
+                  <img class="size-full object-cover select-none" draggable="false" :src="selectedImages[ 0 ]?.url" :alt="`Referência 1 para ${ trimmedProductName }`" />
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="aspect-square rounded-xl border border-gold-light/40 bg-white overflow-hidden" v-for="( image, idx ) in selectedImages.slice( 1 )" :key="image.id">
+                    <img class="size-full object-cover select-none" draggable="false" :src="image.url" :alt="`Referência ${ idx + 2 } para ${ trimmedProductName }`" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="w-full aspect-square rounded-xl border border-gold-light/35 bg-card flex items-center justify-center" v-else>
+                <div class="flex flex-col items-center gap-2 p-4 text-center text-gold-dark">
                   <span class="size-12 rounded-2xl bg-primary/10 border border-gold-light/45 flex items-center justify-center animate-pulse motion-reduce:animate-none" aria-hidden="true">
                     <Sparkles class="size-6" />
                   </span>
@@ -155,38 +161,60 @@
                 </div>
               </div>
 
-              <p class="text-xs font-semibold text-foreground max-w-[180px] truncate" :title="trimmedProductName">
-                {{ trimmedProductName }}
-              </p>
+              <div class="space-y-0.5 px-0.5">
+                <p class="text-xs font-semibold text-foreground leading-snug line-clamp-2" :title="trimmedProductName">
+                  {{ trimmedProductName }}
+                </p>
+
+                <p class="text-[11px] text-muted-foreground tabular-nums">
+                  {{ referenceImagesSummary || 'Somente título e informações adicionais' }}
+                </p>
+              </div>
             </div>
 
-            <!-- Progress Bar & Live Field Checklist -->
+            <!-- Right Column: Progress Card, Field Checklist & Context -->
             <div class="space-y-4 min-w-0">
-              <div class="space-y-2">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
-                    <Loader2 class="size-4 animate-spin text-primary shrink-0" aria-hidden="true" />
-                    <span>{{ currentStageMessage }}</span>
-                  </span>
+              <div class="rounded-2xl border border-gold-light/40 bg-surface/35 p-5 space-y-4">
+                <div class="space-y-2.5">
+                  <div class="flex items-center justify-between gap-3">
+                    <span class="inline-flex items-center gap-2 text-sm font-semibold text-foreground min-w-0">
+                      <Loader2 class="size-4 animate-spin text-primary shrink-0" aria-hidden="true" />
+                      <span class="truncate">{{ currentStageMessage }}</span>
+                    </span>
 
-                  <span class="text-xs font-semibold text-gold-dark tabular-nums shrink-0">
-                    {{ Math.round( progressPercent ) }}%
-                  </span>
+                    <span class="rounded-full border border-gold-light/45 bg-card px-2.5 py-0.5 text-xs font-semibold text-gold-dark tabular-nums shrink-0">
+                      {{ Math.round( progressPercent ) }}%
+                    </span>
+                  </div>
+
+                  <Progress class="h-2.5" :model-value="progressPercent" />
                 </div>
 
-                <Progress class="h-3" :model-value="progressPercent" />
+                <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" aria-label="Progresso por campo">
+                  <li class="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs transition-colors" v-for="item in selectedFieldOptions" :key="item.key" :class="result ? 'border-emerald-600/35 bg-emerald-500/[0.06] text-emerald-900' : 'border-gold-light/40 bg-card/80 text-foreground'">
+                    <span class="inline-flex items-center gap-2 min-w-0">
+                      <component class="size-3.5 text-gold-dark shrink-0" aria-hidden="true" :is="item.icon" />
+                      <span class="truncate font-medium">{{ item.label }}</span>
+                    </span>
+
+                    <CheckCircle2 class="size-3.5 text-emerald-700 shrink-0" aria-hidden="true" v-if="result" />
+                    <Loader2 class="size-3.5 animate-spin text-primary shrink-0" aria-hidden="true" v-else />
+                  </li>
+                </ul>
               </div>
 
-              <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2" aria-label="Progresso por campo">
-                <li class="flex items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors" v-for="item in selectedFieldOptions" :key="item.key" :class="result ? 'border-emerald-600/35 bg-emerald-500/[0.06] text-emerald-900' : 'border-primary/45 bg-primary/[0.08] text-foreground'">
-                  <CheckCircle2 class="size-3.5 text-emerald-700 shrink-0" aria-hidden="true" v-if="result" />
-                  <Loader2 class="size-3.5 animate-spin text-primary shrink-0" aria-hidden="true" v-else />
+              <div class="rounded-xl border border-gold-light/30 bg-surface/25 px-4 py-3 space-y-1" v-if="additionalInfo.trim().length > 0">
+                <p class="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Contexto adicional considerado
+                </p>
+                <p class="text-xs text-foreground/80 leading-relaxed line-clamp-3">
+                  {{ additionalInfo.trim() }}
+                </p>
+              </div>
 
-                  <span class="truncate font-medium">
-                    {{ item.label }}
-                  </span>
-                </li>
-              </ul>
+              <p class="text-xs text-muted-foreground px-1" v-else>
+                Analisando o título e as imagens selecionadas para redigir sugestões fiéis à peça.
+              </p>
             </div>
           </div>
         </div>
@@ -311,10 +339,6 @@
                     </div>
                   </li>
                 </ul>
-
-                <p class="text-[11px] text-muted-foreground leading-relaxed">
-                  Quando uma categoria possui subcategorias selecionadas, apenas uma subcategoria pode ser definida como principal.
-                </p>
               </div>
 
               <div class="rounded-xl border border-gold-light/35 bg-surface/35 px-3.5 py-2.5 text-xs text-muted-foreground" v-else>
